@@ -1,11 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Menu, Pencil, Plus, X } from 'lucide-react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { Check, Menu, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { HistoryView } from './components/HistoryView';
 import { LoginScreen } from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
+import { auth, googleProvider } from './firebase';
+import {
+  ensureUserProfile,
+  loadAllUserHistory,
+  loadSessionMessages,
+  loadUserSessions,
+  migrateLegacySqliteChats,
+  renameUserSession,
+  saveSessionMessage,
+  softDeleteUserSession,
+  updateUserLanguage,
+} from './services/chatStore';
 import { LANGUAGES } from './shared/constants';
-import { nowUtc, validateChatTitle } from './shared/formatters';
+import { makeSessionId, nowUtc, validateChatTitle } from './shared/formatters';
 import type {
   ChatMessage,
   ProviderName,
@@ -14,26 +27,22 @@ import type {
   WorkspaceView,
 } from './types';
 
-const STORAGE_EMAIL_KEY = 'mychat_user_email';
-
 export default function App() {
-  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
   const [language, setLanguage] = useState<string>('English');
   const [provider, setProvider] = useState<ProviderName>('Gemini (free)');
   const [openaiConfigured, setOpenaiConfigured] = useState(false);
 
   const [view, setView] = useState<WorkspaceView>('chat');
-  const [activeSessionId, setActiveSessionId] = useState<string>(() => nowUtc());
+  const [activeSessionId, setActiveSessionId] = useState<string>(() => makeSessionId());
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [historyRows, setHistoryRows] = useState<StoredMessageRow[]>([]);
 
-  const [isRestoringSession, setIsRestoringSession] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const params = new URLSearchParams(window.location.search);
-    return Boolean(localStorage.getItem(STORAGE_EMAIL_KEY) || params.get('autostart') === '1');
-  });
+  const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -45,61 +54,94 @@ export default function App() {
   const [isRenamingHeader, setIsRenamingHeader] = useState(false);
   const [headerTitleDraft, setHeaderTitleDraft] = useState('');
   const [isSavingHeaderRename, setIsSavingHeaderRename] = useState(false);
+  const [isConfirmingHeaderDelete, setIsConfirmingHeaderDelete] = useState(false);
+  const [isDeletingHeader, setIsDeletingHeader] = useState(false);
 
-  const handleLogin = useCallback(async (email: string) => {
-    setIsLoggingIn(true);
-    setLoginError(null);
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setLoginError(data.error || 'Could not sign in.');
-        localStorage.removeItem(STORAGE_EMAIL_KEY);
-        return;
-      }
-      setUserEmail(data.email);
-      setLanguage(data.language in LANGUAGES ? data.language : 'English');
-      setActiveSessionId(data.sessionId);
-      setSessions(data.sessions || []);
-      setOpenaiConfigured(Boolean(data.openaiConfigured));
-      setMessages([]);
-      setChatError(null);
-      localStorage.setItem(STORAGE_EMAIL_KEY, data.email);
-    } catch {
-      setLoginError('Unable to connect to the server. Please try again.');
-    } finally {
-      setIsLoggingIn(false);
-      setIsRestoringSession(false);
-    }
+  useEffect(() => {
+    fetch('/api/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.openaiConfigured === 'boolean') {
+          setOpenaiConfigured(data.openaiConfigured);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const savedEmail = localStorage.getItem(STORAGE_EMAIL_KEY);
-    if (savedEmail) {
-      void handleLogin(savedEmail);
-    } else if (params.get('autostart') === '1') {
-      void handleLogin('demo@mychat.local');
-    } else {
-      setIsRestoringSession(false);
-    }
-  }, [handleLogin]);
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setFirebaseUser(null);
+        setSessions([]);
+        setMessages([]);
+        setHistoryRows([]);
+        setIsLoadingWorkspace(false);
+        setAuthReady(true);
+        return;
+      }
 
-  const fetchAllHistory = useCallback(async (email: string) => {
+      if (!user.email || !user.emailVerified) {
+        setLoginError('A verified Google email address is required to save chats securely.');
+        await signOut(auth).catch(() => {});
+        setFirebaseUser(null);
+        setAuthReady(true);
+        return;
+      }
+
+      setFirebaseUser(user);
+      setIsLoadingWorkspace(true);
+      setLoginError(null);
+      try {
+        const profile = await ensureUserProfile(user);
+        let currentSessions = await loadUserSessions(user.uid);
+        const migrated = await migrateLegacySqliteChats(user.uid, user.email, currentSessions);
+        if (migrated.imported) {
+          currentSessions = await loadUserSessions(user.uid);
+          if (migrated.language && migrated.language in LANGUAGES && profile.language === 'English') {
+            await updateUserLanguage(user.uid, migrated.language);
+            profile.language = migrated.language;
+          }
+        }
+        setLanguage(profile.language);
+        setSessions(currentSessions);
+        setActiveSessionId(makeSessionId());
+        setMessages([]);
+        setChatError(null);
+      } catch {
+        setLoginError('Unable to load your saved cloud workspace right now. Please try again.');
+      } finally {
+        setIsLoadingWorkspace(false);
+        setAuthReady(true);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const handleGoogleLogin = async () => {
+    setIsLoggingIn(true);
+    setLoginError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setLoginError(null);
+      } else if (code === 'auth/popup-blocked') {
+        setLoginError('Pop-up was blocked by your browser. Please allow pop-ups and try again.');
+      } else {
+        setLoginError('Google sign-in failed. Please try again.');
+      }
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const fetchAllHistory = useCallback(async (user: User) => {
     setIsLoadingHistory(true);
     setHistoryError(null);
     try {
-      const res = await fetch(`/api/history?email=${encodeURIComponent(email)}`);
-      const data = await res.json();
-      if (!res.ok) {
-        setHistoryError(data.error || 'Failed to load message history.');
-        return;
-      }
-      setHistoryRows(data.messages || []);
+      const rows = await loadAllUserHistory(user.uid, user.email || '');
+      setHistoryRows(rows);
     } catch {
       setHistoryError('Unable to load full history right now.');
     } finally {
@@ -108,73 +150,79 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (userEmail && view === 'history') {
-      void fetchAllHistory(userEmail);
+    if (authReady && firebaseUser && view === 'history') {
+      void fetchAllHistory(firebaseUser);
     }
-  }, [userEmail, view, fetchAllHistory]);
+  }, [authReady, firebaseUser, view, fetchAllHistory]);
 
   const handleLanguageChange = async (newLang: string) => {
     const prevLang = language;
     setLanguage(newLang);
-    if (!userEmail) return;
+    if (!firebaseUser) return;
     try {
-      const res = await fetch('/api/users/language', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: userEmail, language: newLang }),
-      });
-      if (!res.ok) {
-        setLanguage(prevLang);
-      }
+      await updateUserLanguage(firebaseUser.uid, newLang);
     } catch {
       setLanguage(prevLang);
     }
   };
 
   const handleSelectSession = async (sessionId: string) => {
-    if (!userEmail) return;
+    if (!firebaseUser) return;
     setView('chat');
     setActiveSessionId(sessionId);
     setIsRenamingHeader(false);
+    setIsConfirmingHeaderDelete(false);
     setChatError(null);
     setIsLoadingSession(true);
     try {
-      const res = await fetch(
-        `/api/chat/history?email=${encodeURIComponent(userEmail)}&sessionId=${encodeURIComponent(sessionId)}`
-      );
-      const data = await res.json();
-      if (res.ok) {
-        setMessages(data.messages || []);
-      } else {
-        setChatError(data.error || 'Could not load conversation.');
-      }
+      const loaded = await loadSessionMessages(firebaseUser.uid, sessionId);
+      setMessages(loaded);
     } catch {
-      setChatError('Unable to load conversation.');
+      setChatError('Unable to load conversation from cloud storage.');
     } finally {
       setIsLoadingSession(false);
     }
   };
 
   const handleRenameSession = async (sessionId: string, title: string): Promise<boolean> => {
-    if (!userEmail) return false;
+    if (!firebaseUser) return false;
     const check = validateChatTitle(title);
     if (!check.valid) return false;
+    const existingSession = sessions.find((s) => s.session_id === sessionId) || null;
     try {
-      const res = await fetch('/api/chat/session/rename', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: userEmail,
-          sessionId,
-          title: check.normalized,
-        }),
+      const updated = await renameUserSession(
+        firebaseUser.uid,
+        sessionId,
+        existingSession,
+        check.normalized
+      );
+      setSessions((prev) => {
+        const idx = prev.findIndex((s) => s.session_id === updated.session_id);
+        if (idx === -1) {
+          return [updated, ...prev].slice(0, 25);
+        }
+        const next = [...prev];
+        next[idx] = updated;
+        return next;
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return false;
-      }
-      if (Array.isArray(data.sessions)) {
-        setSessions(data.sessions);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleDeleteSession = async (sessionId: string): Promise<boolean> => {
+    if (!firebaseUser) return false;
+    try {
+      await softDeleteUserSession(firebaseUser.uid, sessionId);
+      setSessions((prev) => prev.filter((s) => s.session_id !== sessionId));
+      setHistoryRows((prev) => prev.filter((r) => r.session_id !== sessionId));
+      if (sessionId === activeSessionId) {
+        setActiveSessionId(makeSessionId());
+        setIsRenamingHeader(false);
+        setIsConfirmingHeaderDelete(false);
+        setMessages([]);
+        setChatError(null);
       }
       return true;
     } catch {
@@ -184,107 +232,169 @@ export default function App() {
 
   const handleNewChat = () => {
     setView('chat');
-    setActiveSessionId(nowUtc());
+    setActiveSessionId(makeSessionId());
     setIsRenamingHeader(false);
+    setIsConfirmingHeaderDelete(false);
     setMessages([]);
     setChatError(null);
   };
 
+  const upsertSessionInList = (updatedSession: SessionSummary) => {
+    setSessions((prev) => {
+      const others = prev.filter((s) => s.session_id !== updatedSession.session_id);
+      return [updatedSession, ...others].slice(0, 25);
+    });
+  };
+
+  const requestModelCompletion = async (
+    historyTurns: Array<{ role: 'user' | 'assistant'; content: string }>
+  ): Promise<{ reply: string; aiUsed: string }> => {
+    const res = await fetch('/api/chat/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        history: historyTurns,
+        provider,
+        language,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Hmm, I am having trouble right now — please try again.');
+    }
+    return {
+      reply: String(data.reply || ''),
+      aiUsed: String(data.aiUsed || provider),
+    };
+  };
+
   const handleSendMessage = async (content: string) => {
-    if (!userEmail) return;
+    if (!firebaseUser) return;
+    const userTimestamp = nowUtc();
+    const userSeq = Date.now() * 1000;
     const optimisticMsg: ChatMessage = {
       ai_used: provider,
       language,
       role: 'user',
       content,
-      created_at: nowUtc(),
+      created_at: userTimestamp,
+      seq: userSeq,
     };
+    const priorHistory = messages.map((m) => ({ role: m.role, content: m.content }));
     setMessages((prev) => [...prev, optimisticMsg]);
     setIsSending(true);
     setChatError(null);
 
-    try {
-      const res = await fetch('/api/chat/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: userEmail,
-          sessionId: activeSessionId,
-          provider,
-          language,
-          content,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (data.userMessage) {
-          setMessages((prev) => [...prev.slice(0, -1), data.userMessage]);
-        }
-        if (data.sessions) {
-          setSessions(data.sessions);
-        }
-        setChatError(data.error || 'Hmm, I am having trouble right now — please try again.');
-        return;
-      }
+    let sessionAfterUser: SessionSummary | null =
+      sessions.find((s) => s.session_id === activeSessionId) || null;
 
-      setMessages((prev) => [...prev.slice(0, -1), data.userMessage, data.assistantMessage]);
-      if (data.sessions) {
-        setSessions(data.sessions);
-      }
-    } catch {
-      setChatError('Network error while contacting the AI service. Please try again.');
+    try {
+      const userSave = await saveSessionMessage({
+        uid: firebaseUser.uid,
+        sessionId: activeSessionId,
+        existingSession: sessionAfterUser,
+        role: 'user',
+        aiUsed: provider,
+        language,
+        content,
+        createdAtIso: userTimestamp,
+        seq: userSeq,
+      });
+      sessionAfterUser = userSave.updatedSession;
+      upsertSessionInList(sessionAfterUser);
+      setMessages((prev) => [...prev.slice(0, -1), userSave.savedMessage]);
+
+      const { reply, aiUsed } = await requestModelCompletion([
+        ...priorHistory,
+        { role: 'user', content },
+      ]);
+
+      const assistantTimestamp = nowUtc();
+      const assistantSeq = Math.max(Date.now() * 1000, userSeq + 1);
+      const assistantSave = await saveSessionMessage({
+        uid: firebaseUser.uid,
+        sessionId: activeSessionId,
+        existingSession: sessionAfterUser,
+        role: 'assistant',
+        aiUsed,
+        language,
+        content: reply,
+        createdAtIso: assistantTimestamp,
+        seq: assistantSeq,
+      });
+      upsertSessionInList(assistantSave.updatedSession);
+      setMessages((prev) => [...prev, assistantSave.savedMessage]);
+    } catch (err) {
+      setChatError(
+        err instanceof Error
+          ? err.message
+          : 'Network error while contacting the AI service. Please try again.'
+      );
     } finally {
       setIsSending(false);
     }
   };
 
   const handleRetryLast = async () => {
-    if (!userEmail || isSending || messages.length === 0) return;
+    if (!firebaseUser || isSending || messages.length === 0) return;
     const lastMessage = messages[messages.length - 1];
     if (lastMessage.role !== 'user') return;
 
-    const alreadySaved = typeof lastMessage.id === 'number';
+    const alreadySaved = Boolean(lastMessage.id);
     setIsSending(true);
     setChatError(null);
+
+    let currentSession: SessionSummary | null =
+      sessions.find((s) => s.session_id === activeSessionId) || null;
+
     try {
-      const res = await fetch('/api/chat/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: userEmail,
+      let lastSeq = lastMessage.seq ?? Date.now() * 1000;
+      if (!alreadySaved) {
+        const userSave = await saveSessionMessage({
+          uid: firebaseUser.uid,
           sessionId: activeSessionId,
-          provider,
+          existingSession: currentSession,
+          role: 'user',
+          aiUsed: provider,
           language,
-          content: alreadySaved ? '' : lastMessage.content,
-          retryLastUserMessage: alreadySaved,
-        }),
+          content: lastMessage.content,
+          createdAtIso: lastMessage.created_at || nowUtc(),
+          seq: lastSeq,
+        });
+        currentSession = userSave.updatedSession;
+        upsertSessionInList(currentSession);
+        setMessages((prev) => [...prev.slice(0, -1), userSave.savedMessage]);
+      }
+
+      const historyTurns = messages.map((m) => ({ role: m.role, content: m.content }));
+      const { reply, aiUsed } = await requestModelCompletion(historyTurns);
+      const assistantTimestamp = nowUtc();
+      const assistantSeq = Math.max(Date.now() * 1000, lastSeq + 1);
+      const assistantSave = await saveSessionMessage({
+        uid: firebaseUser.uid,
+        sessionId: activeSessionId,
+        existingSession: currentSession,
+        role: 'assistant',
+        aiUsed,
+        language,
+        content: reply,
+        createdAtIso: assistantTimestamp,
+        seq: assistantSeq,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (!alreadySaved && data.userMessage) {
-          setMessages((prev) => [...prev.slice(0, -1), data.userMessage]);
-        }
-        setChatError(data.error || 'Retry failed. Please check your connection or API key.');
-        return;
-      }
-      if (alreadySaved) {
-        setMessages((prev) => [...prev, data.assistantMessage]);
-      } else {
-        setMessages((prev) => [...prev.slice(0, -1), data.userMessage, data.assistantMessage]);
-      }
-      if (data.sessions) {
-        setSessions(data.sessions);
-      }
-    } catch {
-      setChatError('Network error while retrying.');
+      upsertSessionInList(assistantSave.updatedSession);
+      setMessages((prev) => [...prev, assistantSave.savedMessage]);
+    } catch (err) {
+      setChatError(
+        err instanceof Error ? err.message : 'Retry failed. Please check your connection or API key.'
+      );
     } finally {
       setIsSending(false);
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem(STORAGE_EMAIL_KEY);
-    setUserEmail(null);
+  const handleLogout = async () => {
+    await signOut(auth).catch(() => {});
+    setFirebaseUser(null);
     setMessages([]);
     setSessions([]);
     setHistoryRows([]);
@@ -292,7 +402,7 @@ export default function App() {
     setChatError(null);
   };
 
-  if (isRestoringSession && !userEmail) {
+  if (!authReady || (firebaseUser && isLoadingWorkspace)) {
     return (
       <main className="min-h-screen bg-[#F5F6F8] text-slate-900 flex items-center justify-center p-6">
         <p className="text-sm text-slate-600">Loading your MyChat workspace…</p>
@@ -300,20 +410,22 @@ export default function App() {
     );
   }
 
-  if (!userEmail) {
+  if (!firebaseUser || !firebaseUser.email) {
     return (
       <LoginScreen
-        onLogin={handleLogin}
+        onGoogleLogin={handleGoogleLogin}
         isLoading={isLoggingIn}
         serverError={loginError}
       />
     );
   }
 
+  const userEmail = firebaseUser.email;
   const activeSession = sessions.find((s) => s.session_id === activeSessionId);
   const activeChatTitle = activeSession?.preview || 'New conversation';
 
   const startHeaderRename = () => {
+    setIsConfirmingHeaderDelete(false);
     setHeaderTitleDraft(activeChatTitle);
     setIsRenamingHeader(true);
   };
@@ -330,6 +442,15 @@ export default function App() {
     }
   };
 
+  const confirmHeaderDelete = async () => {
+    setIsDeletingHeader(true);
+    const ok = await handleDeleteSession(activeSessionId);
+    setIsDeletingHeader(false);
+    if (ok) {
+      setIsConfirmingHeaderDelete(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-slate-900 flex">
       <Sidebar
@@ -342,13 +463,15 @@ export default function App() {
         onViewChange={(nextView) => {
           setView(nextView);
           setIsRenamingHeader(false);
+          setIsConfirmingHeaderDelete(false);
         }}
         sessions={sessions}
         activeSessionId={activeSessionId}
         onSelectSession={(id) => void handleSelectSession(id)}
         onRenameSession={handleRenameSession}
+        onDeleteSession={handleDeleteSession}
         onNewChat={handleNewChat}
-        onLogout={handleLogout}
+        onLogout={() => void handleLogout()}
         openaiConfigured={openaiConfigured}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -407,6 +530,28 @@ export default function App() {
                       <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </form>
+                ) : isConfirmingHeaderDelete && activeSession ? (
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-sm font-medium text-slate-800 truncate max-w-[160px] sm:max-w-xs">
+                      Delete &ldquo;{activeChatTitle}&rdquo;?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isDeletingHeader}
+                      onClick={() => void confirmHeaderDelete()}
+                      className="px-2.5 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-md transition-colors shrink-0"
+                    >
+                      {isDeletingHeader ? 'Deleting...' : 'Delete'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isDeletingHeader}
+                      onClick={() => setIsConfirmingHeaderDelete(false)}
+                      className="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-[#F0F2F5] rounded-md shrink-0"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 ) : (
                   <>
                     <h1 className="font-semibold text-slate-900 truncate max-w-[160px] sm:max-w-xs" title={activeChatTitle}>
@@ -421,6 +566,17 @@ export default function App() {
                     >
                       <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
+                    {activeSession && (
+                      <button
+                        type="button"
+                        onClick={() => setIsConfirmingHeaderDelete(true)}
+                        aria-label="Delete active chat"
+                        title="Delete chat"
+                        className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
                     <span className="hidden sm:inline text-slate-300" aria-hidden="true">
                       /
                     </span>

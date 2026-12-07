@@ -5,7 +5,7 @@ export type MessageRole = 'user' | 'assistant';
 export type WorkspaceView = 'chat' | 'history';
 
 export interface ChatMessage {
-  id?: number;
+  id?: string | number;
   user_email?: string;
   session_id?: string;
   ai_used: string;
@@ -13,6 +13,7 @@ export interface ChatMessage {
   role: MessageRole;
   content: string;
   created_at: string;
+  seq?: number;
 }
 
 export interface SessionSummary {
@@ -25,7 +26,7 @@ export interface SessionSummary {
 }
 
 export interface StoredMessageRow {
-  id: number;
+  id: string | number;
   user_email: string;
   session_id: string;
   ai_used: string;
@@ -37,7 +38,7 @@ export interface StoredMessageRow {
 }
 
 export interface HistoryRecord {
-  id: number;
+  id: string | number;
   day: string;
   timeUtc: string;
   type: string;

@@ -50,6 +50,36 @@ export function validateChatTitle(rawTitle: string): { valid: boolean; normalize
   return { valid: true, normalized };
 }
 
+export function makeSessionId(): string {
+  const ts = Date.now().toString(36);
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `sess_${ts}_${rand}`;
+}
+
+export function makeMessageId(seq: number, role: 'user' | 'assistant'): string {
+  const rand = Math.random().toString(36).slice(2, 7);
+  return `msg_${seq}_${role}_${rand}`;
+}
+
+export function toFirestoreSafeId(rawId: string, prefix = 'id'): string {
+  const sanitized = String(rawId || '')
+    .replace(/[^a-zA-Z0-9_\-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  const base = sanitized ? `${prefix}_${sanitized}` : `${prefix}_${Date.now().toString(36)}`;
+  return base.slice(0, 120);
+}
+
+export function truncatePreview(content: string, maxLen = 180): string {
+  const cleaned = String(content || '').trim().replace(/\s+/g, ' ');
+  if (!cleaned) return 'New conversation';
+  return cleaned.length <= maxLen ? cleaned : `${cleaned.slice(0, maxLen - 1)}…`;
+}
+
+export function clampMessageContent(content: string, maxLen = 65536): string {
+  const str = String(content || '');
+  return str.length <= maxLen ? str : str.slice(0, maxLen);
+}
+
 export function formatHistoryRecords(rows: StoredMessageRow[]): HistoryRecord[] {
   return rows.map((row) => ({
     id: row.id,

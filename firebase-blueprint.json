@@ -1,0 +1,218 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user workspace profile storing verified email and saved language preference.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified email address of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional display name from Google profile."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Preferred response language from the top 20 world languages."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "language",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "Conversation thread metadata including custom renamed title, soft-delete state, and UTC timestamps.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier for the conversation session."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the conversation owner."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Custom user-assigned chat title, or empty string if using default preview."
+        },
+        "preview": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Display title in sidebar and history ledger (custom title or first prompt snippet)."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Total number of messages logged in this session."
+        },
+        "startedAtIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 64,
+          "description": "UTC ISO timestamp string when the session started."
+        },
+        "lastMessageAtIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 64,
+          "description": "UTC ISO timestamp string of the most recent message or rename."
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "When true, hides the session and its messages from the user's account UI while keeping all records preserved in Firestore."
+        },
+        "deletedAtIso": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "UTC ISO timestamp when removed from the user's account view, or empty string while active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the session document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the session document was last updated."
+        }
+      },
+      "required": [
+        "sessionId",
+        "ownerUid",
+        "title",
+        "preview",
+        "messageCount",
+        "startedAtIso",
+        "lastMessageAtIso",
+        "isDeleted",
+        "deletedAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessageRecord": {
+      "title": "ChatMessageRecord",
+      "description": "Immutable question or assistant answer record stored with model tag, language, and UTC timestamp.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the message owner."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent conversation session ID."
+        },
+        "aiUsed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "AI provider identifier used for the turn."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Configured response language when the message was logged."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "description": "Message author role."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "description": "Plain text or markdown body of the message."
+        },
+        "createdAtIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 64,
+          "description": "UTC ISO timestamp string for ledger sorting and CSV export."
+        },
+        "seq": {
+          "type": "integer",
+          "description": "Monotonic integer sequence for deterministic message ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was written."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "sessionId",
+        "aiUsed",
+        "language",
+        "role",
+        "content",
+        "createdAtIso",
+        "seq",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document storing verified email and language preference."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ChatSession" },
+      "description": "Per-user conversation sessions with persistent custom titles, soft-delete flags, and counts."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessageRecord" },
+      "description": "Per-user immutable chat message log preserved in Firestore even after a session is deleted from the user's account UI."
+    }
+  }
+}

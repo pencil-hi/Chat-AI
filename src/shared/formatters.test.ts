@@ -10,6 +10,11 @@ import {
   formatHistoryRecords,
   generateHistoryCsv,
   getUniqueDaysDescending,
+  makeMessageId,
+  makeSessionId,
+  toFirestoreSafeId,
+  truncatePreview,
+  clampMessageContent,
   validateChatTitle,
   validateEmail,
 } from './formatters';
@@ -137,4 +142,15 @@ test('formatHistoryRecords uses session_title when provided', () => {
   ];
   const records = formatHistoryRecords(renamedRows);
   assert.equal(records[0].conversation, 'Spanish Study');
+});
+
+test('Firestore ID and content helpers enforce schema boundaries', () => {
+  const sid = makeSessionId();
+  const mid = makeMessageId(100, 'user');
+  assert.match(sid, /^[a-zA-Z0-9_\-]+$/);
+  assert.match(mid, /^[a-zA-Z0-9_\-]+$/);
+  assert.match(toFirestoreSafeId('2026-12-07T19:39:12.123456+00:00', 'legacy'), /^[a-zA-Z0-9_\-]+$/);
+  assert.equal(truncatePreview('   '), 'New conversation');
+  assert.ok(truncatePreview('x'.repeat(250), 180).length <= 180);
+  assert.equal(clampMessageContent('a'.repeat(70000)).length, 65536);
 });

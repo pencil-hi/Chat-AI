@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, History, LogOut, MessageSquare, Pencil, Plus, X } from 'lucide-react';
+import { Check, History, LogOut, MessageSquare, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { LANGUAGES, LANGUAGE_KEYS, PROVIDERS } from '../shared/constants';
 import { displayTime, validateChatTitle } from '../shared/formatters';
 import type { ProviderName, SessionSummary, WorkspaceView } from '../types';
@@ -16,6 +16,7 @@ interface SidebarProps {
   activeSessionId: string;
   onSelectSession: (sessionId: string) => void;
   onRenameSession: (sessionId: string, title: string) => Promise<boolean>;
+  onDeleteSession: (sessionId: string) => Promise<boolean>;
   onNewChat: () => void;
   onLogout: () => void;
   openaiConfigured: boolean;
@@ -35,6 +36,7 @@ export function Sidebar({
   activeSessionId,
   onSelectSession,
   onRenameSession,
+  onDeleteSession,
   onNewChat,
   onLogout,
   openaiConfigured,
@@ -45,8 +47,13 @@ export function Sidebar({
   const [editTitle, setEditTitle] = useState('');
   const [renameError, setRenameError] = useState<string | null>(null);
   const [isSavingRename, setIsSavingRename] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const startRename = (session: SessionSummary) => {
+    setConfirmDeleteId(null);
+    setDeleteError(null);
     setEditingSessionId(session.session_id);
     setEditTitle(session.preview);
     setRenameError(null);
@@ -74,6 +81,24 @@ export function Sidebar({
       setEditTitle('');
     } else {
       setRenameError('Could not rename chat. Please try again.');
+    }
+  };
+
+  const startDelete = (sessionId: string) => {
+    cancelRename();
+    setConfirmDeleteId(sessionId);
+    setDeleteError(null);
+  };
+
+  const confirmDelete = async (sessionId: string) => {
+    setIsDeletingId(sessionId);
+    setDeleteError(null);
+    const ok = await onDeleteSession(sessionId);
+    setIsDeletingId(null);
+    if (ok) {
+      setConfirmDeleteId(null);
+    } else {
+      setDeleteError('Could not delete chat. Please try again.');
     }
   };
 
@@ -212,6 +237,47 @@ export function Sidebar({
               {sessions.map((s) => {
                 const isActive = view === 'chat' && s.session_id === activeSessionId;
                 const isEditing = editingSessionId === s.session_id;
+                const isConfirmingDelete = confirmDeleteId === s.session_id;
+
+                if (isConfirmingDelete) {
+                  const deleting = isDeletingId === s.session_id;
+                  return (
+                    <li
+                      key={s.session_id}
+                      className="p-2.5 bg-white border border-red-200 rounded-lg shadow-2xs space-y-2"
+                    >
+                      <p className="text-xs font-medium text-slate-800 truncate" title={s.preview}>
+                        Delete &ldquo;{s.preview}&rdquo;?
+                      </p>
+                      {deleteError && (
+                        <p role="alert" className="text-[11px] text-red-600">
+                          {deleteError}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            setDeleteError(null);
+                          }}
+                          className="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-[#F0F2F5] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => void confirmDelete(s.session_id)}
+                          className="px-2.5 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                        >
+                          {deleting ? 'Deleting...' : 'Delete'}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                }
 
                 if (isEditing) {
                   return (
@@ -271,7 +337,7 @@ export function Sidebar({
                 return (
                   <li key={s.session_id}>
                     <div
-                      className={`flex items-center gap-1 rounded-lg transition-colors border ${
+                      className={`flex items-center gap-0.5 rounded-lg transition-colors border ${
                         isActive
                           ? 'bg-white text-slate-900 border-[#E2E5EC] shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
                           : 'text-slate-700 border-transparent hover:bg-white/60 hover:text-slate-900'
@@ -296,9 +362,19 @@ export function Sidebar({
                         onClick={() => startRename(s)}
                         aria-label={`Rename chat "${s.preview}"`}
                         title="Rename chat"
-                        className="p-1.5 mr-1 text-slate-400 hover:text-[#1E3A5F] hover:bg-[#F0F2F5] rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] shrink-0"
+                        className="p-1.5 text-slate-400 hover:text-[#1E3A5F] hover:bg-[#F0F2F5] rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] shrink-0"
                       >
                         <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => startDelete(s.session_id)}
+                        aria-label={`Delete chat "${s.preview}"`}
+                        title="Delete chat"
+                        className="p-1.5 mr-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </li>

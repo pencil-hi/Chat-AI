@@ -1,30 +1,12 @@
-import React, { useState } from 'react';
 import { ArrowRight, Globe, MessageSquareText, Table2 } from 'lucide-react';
-import { validateEmail } from '../shared/formatters';
 
 interface LoginScreenProps {
-  onLogin: (email: string) => Promise<void>;
+  onGoogleLogin: () => Promise<void>;
   isLoading: boolean;
   serverError: string | null;
 }
 
-export function LoginScreen({ onLogin, isLoading, serverError }: LoginScreenProps) {
-  const [email, setEmail] = useState('');
-  const [validationError, setValidationError] = useState<string | null>(null);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const check = validateEmail(email);
-    if (!check.valid) {
-      setValidationError(check.error || 'Please enter a valid email address.');
-      return;
-    }
-    setValidationError(null);
-    await onLogin(check.normalized);
-  };
-
-  const activeError = validationError || serverError;
-
+export function LoginScreen({ onGoogleLogin, isLoading, serverError }: LoginScreenProps) {
   return (
     <main className="min-h-screen bg-[#F5F6F8] text-slate-900 flex flex-col justify-center px-4 py-12 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
@@ -34,10 +16,10 @@ export function LoginScreen({ onLogin, isLoading, serverError }: LoginScreenProp
               MyChat Workspace
             </p>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-balance leading-[1.15]">
-              A multilingual AI chat desk with persistent history.
+              A multilingual AI chat desk with persistent cloud history.
             </h1>
             <p className="text-base text-slate-600 leading-relaxed max-w-prose">
-              Sign in with your email to keep your preferred response language, switch between AI brains with automatic fallback, and review every question and answer in one searchable ledger.
+              Sign in with Google to keep your preferred response language, save every conversation across app updates and devices, and review every question and answer in one searchable ledger.
             </p>
           </div>
 
@@ -73,7 +55,7 @@ export function LoginScreen({ onLogin, isLoading, serverError }: LoginScreenProp
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">Full Q&amp;A Record &amp; CSV Export</h2>
                 <p className="text-sm text-slate-600 mt-0.5">
-                  Filter past conversations by language or UTC day and download clean spreadsheets anytime.
+                  All chats and custom titles are stored safely in the cloud and preserved across every update.
                 </p>
               </div>
             </div>
@@ -85,49 +67,37 @@ export function LoginScreen({ onLogin, isLoading, serverError }: LoginScreenProp
             <div className="mb-6">
               <h2 className="text-xl font-semibold text-slate-900">Sign in to MyChat</h2>
               <p className="text-sm text-slate-600 mt-1">
-                Enter your email address to load your saved preferences and conversation log.
+                Sign in with your Google account to access your saved chats, preferences, and conversation history.
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
-              <div>
-                <label
-                  htmlFor="login-email"
-                  className="block text-sm font-medium text-slate-800 mb-1.5"
-                >
-                  Enter your email to start
-                </label>
-                <input
-                  id="login-email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="name@example.com"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (validationError) setValidationError(null);
-                  }}
-                  aria-invalid={Boolean(activeError)}
-                  aria-describedby={activeError ? 'login-email-error' : undefined}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAFBFD] border border-[#D5D9E2] rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F] transition-colors"
-                />
-                {activeError && (
-                  <p id="login-email-error" role="alert" className="mt-2 text-sm text-red-600">
-                    {activeError}
-                  </p>
-                )}
-              </div>
-
+            <div className="space-y-4">
               <button
-                type="submit"
+                type="button"
+                onClick={() => void onGoogleLogin()}
                 disabled={isLoading}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#1E3A5F] rounded-lg hover:bg-[#172E4D] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
+                className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-white bg-[#1E3A5F] rounded-lg hover:bg-[#172E4D] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
               >
-                <span>{isLoading ? 'Signing in...' : 'Log in'}</span>
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
+                  />
+                </svg>
+                <span>{isLoading ? 'Signing in...' : 'Continue with Google'}</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
-            </form>
+
+              {serverError && (
+                <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
+                  {serverError}
+                </p>
+              )}
+
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Each person&apos;s workspace is private to their Google account and persists across app updates.
+              </p>
+            </div>
           </div>
         </section>
       </div>
