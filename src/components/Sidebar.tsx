@@ -1,7 +1,7 @@
-import React from 'react';
-import { History, LogOut, MessageSquare, Plus, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, History, LogOut, MessageSquare, Pencil, Plus, X } from 'lucide-react';
 import { LANGUAGES, LANGUAGE_KEYS, PROVIDERS } from '../shared/constants';
-import { displayTime } from '../shared/formatters';
+import { displayTime, validateChatTitle } from '../shared/formatters';
 import type { ProviderName, SessionSummary, WorkspaceView } from '../types';
 
 interface SidebarProps {
@@ -15,6 +15,7 @@ interface SidebarProps {
   sessions: SessionSummary[];
   activeSessionId: string;
   onSelectSession: (sessionId: string) => void;
+  onRenameSession: (sessionId: string, title: string) => Promise<boolean>;
   onNewChat: () => void;
   onLogout: () => void;
   openaiConfigured: boolean;
@@ -33,12 +34,49 @@ export function Sidebar({
   sessions,
   activeSessionId,
   onSelectSession,
+  onRenameSession,
   onNewChat,
   onLogout,
   openaiConfigured,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [isSavingRename, setIsSavingRename] = useState(false);
+
+  const startRename = (session: SessionSummary) => {
+    setEditingSessionId(session.session_id);
+    setEditTitle(session.preview);
+    setRenameError(null);
+  };
+
+  const cancelRename = () => {
+    setEditingSessionId(null);
+    setEditTitle('');
+    setRenameError(null);
+  };
+
+  const submitRename = async (e: React.FormEvent, sessionId: string) => {
+    e.preventDefault();
+    const check = validateChatTitle(editTitle);
+    if (!check.valid) {
+      setRenameError(check.error || 'Chat name cannot be empty.');
+      return;
+    }
+    setIsSavingRename(true);
+    setRenameError(null);
+    const ok = await onRenameSession(sessionId, check.normalized);
+    setIsSavingRename(false);
+    if (ok) {
+      setEditingSessionId(null);
+      setEditTitle('');
+    } else {
+      setRenameError('Could not rename chat. Please try again.');
+    }
+  };
+
   const sidebarBody = (
     <div className="flex flex-col h-full bg-white border-r border-zinc-200 w-72 shrink-0">
       <div className="flex items-center justify-between px-5 h-14 border-b border-zinc-200 shrink-0">
@@ -173,25 +211,96 @@ export function Sidebar({
             <ul className="space-y-1">
               {sessions.map((s) => {
                 const isActive = view === 'chat' && s.session_id === activeSessionId;
+                const isEditing = editingSessionId === s.session_id;
+
+                if (isEditing) {
+                  return (
+                    <li key={s.session_id} className="p-1.5 bg-zinc-50 border border-zinc-200 rounded-lg">
+                      <form onSubmit={(e) => void submitRename(e, s.session_id)} className="space-y-1.5">
+                        <label htmlFor={`rename-chat-${s.session_id}`} className="sr-only">
+                          New chat name
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            id={`rename-chat-${s.session_id}`}
+                            type="text"
+                            autoFocus
+                            maxLength={100}
+                            value={editTitle}
+                            disabled={isSavingRename}
+                            onChange={(e) => {
+                              setEditTitle(e.target.value);
+                              if (renameError) setRenameError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                cancelRename();
+                              }
+                            }}
+                            className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-zinc-300 rounded text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                          />
+                          <button
+                            type="submit"
+                            disabled={isSavingRename}
+                            aria-label="Save chat name"
+                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+                          >
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSavingRename}
+                            onClick={cancelRename}
+                            aria-label="Cancel rename"
+                            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-zinc-200 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        {renameError && (
+                          <p role="alert" className="text-[11px] text-red-600 px-0.5">
+                            {renameError}
+                          </p>
+                        )}
+                      </form>
+                    </li>
+                  );
+                }
+
                 return (
                   <li key={s.session_id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectSession(s.session_id);
-                        onCloseMobile();
-                      }}
-                      className={`w-full text-left px-2.5 py-2 rounded-lg transition-colors ${
+                    <div
+                      className={`flex items-center gap-1 rounded-lg transition-colors ${
                         isActive
                           ? 'bg-zinc-100 text-slate-900'
                           : 'text-slate-700 hover:bg-zinc-50 hover:text-slate-900'
                       }`}
                     >
-                      <p className="text-xs font-medium truncate">{s.preview}</p>
-                      <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
-                        {displayTime(s.last_message_at)} UTC · {s.message_count}
-                      </p>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectSession(s.session_id);
+                          onCloseMobile();
+                        }}
+                        className="flex-1 min-w-0 text-left px-2.5 py-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      >
+                        <p className="text-xs font-medium truncate">{s.preview}</p>
+                        <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+                          {displayTime(s.last_message_at)} UTC · {s.message_count}
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => startRename(s)}
+                        aria-label={`Rename chat "${s.preview}"`}
+                        title="Rename chat"
+                        className="p-1.5 mr-1 text-slate-400 hover:text-slate-800 hover:bg-zinc-200/70 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+                      >
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </li>
                 );
               })}

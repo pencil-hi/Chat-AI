@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Menu, Plus } from 'lucide-react';
+import { Check, Menu, Pencil, Plus, X } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { HistoryView } from './components/HistoryView';
 import { LoginScreen } from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
 import { LANGUAGES } from './shared/constants';
-import { nowUtc } from './shared/formatters';
+import { nowUtc, validateChatTitle } from './shared/formatters';
 import type {
   ChatMessage,
   ProviderName,
@@ -42,6 +42,9 @@ export default function App() {
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isRenamingHeader, setIsRenamingHeader] = useState(false);
+  const [headerTitleDraft, setHeaderTitleDraft] = useState('');
+  const [isSavingHeaderRename, setIsSavingHeaderRename] = useState(false);
 
   const handleLogin = useCallback(async (email: string) => {
     setIsLoggingIn(true);
@@ -132,6 +135,7 @@ export default function App() {
     if (!userEmail) return;
     setView('chat');
     setActiveSessionId(sessionId);
+    setIsRenamingHeader(false);
     setChatError(null);
     setIsLoadingSession(true);
     try {
@@ -151,9 +155,37 @@ export default function App() {
     }
   };
 
+  const handleRenameSession = async (sessionId: string, title: string): Promise<boolean> => {
+    if (!userEmail) return false;
+    const check = validateChatTitle(title);
+    if (!check.valid) return false;
+    try {
+      const res = await fetch('/api/chat/session/rename', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: userEmail,
+          sessionId,
+          title: check.normalized,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return false;
+      }
+      if (Array.isArray(data.sessions)) {
+        setSessions(data.sessions);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const handleNewChat = () => {
     setView('chat');
     setActiveSessionId(nowUtc());
+    setIsRenamingHeader(false);
     setMessages([]);
     setChatError(null);
   };
@@ -278,6 +310,26 @@ export default function App() {
     );
   }
 
+  const activeSession = sessions.find((s) => s.session_id === activeSessionId);
+  const activeChatTitle = activeSession?.preview || 'New conversation';
+
+  const startHeaderRename = () => {
+    setHeaderTitleDraft(activeChatTitle);
+    setIsRenamingHeader(true);
+  };
+
+  const submitHeaderRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const check = validateChatTitle(headerTitleDraft);
+    if (!check.valid) return;
+    setIsSavingHeaderRename(true);
+    const ok = await handleRenameSession(activeSessionId, check.normalized);
+    setIsSavingHeaderRename(false);
+    if (ok) {
+      setIsRenamingHeader(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-slate-900 flex">
       <Sidebar
@@ -287,10 +339,14 @@ export default function App() {
         language={language}
         onLanguageChange={handleLanguageChange}
         view={view}
-        onViewChange={setView}
+        onViewChange={(nextView) => {
+          setView(nextView);
+          setIsRenamingHeader(false);
+        }}
         sessions={sessions}
         activeSessionId={activeSessionId}
         onSelectSession={(id) => void handleSelectSession(id)}
+        onRenameSession={handleRenameSession}
         onNewChat={handleNewChat}
         onLogout={handleLogout}
         openaiConfigured={openaiConfigured}
@@ -300,27 +356,93 @@ export default function App() {
 
       <div className="flex-1 flex flex-col min-w-0 h-screen">
         <header className="h-14 bg-white border-b border-zinc-200 px-4 sm:px-8 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <h1 className="font-semibold text-slate-900 whitespace-nowrap">
-                {view === 'chat' ? 'Chat' : 'Full History'}
-              </h1>
-              <span className="text-slate-300" aria-hidden="true">
-                /
-              </span>
-              <span className="text-slate-600 truncate">
-                {language} · {provider}
-              </span>
-            </div>
+            {view === 'chat' ? (
+              <div className="flex items-center gap-2 text-sm min-w-0 flex-1">
+                {isRenamingHeader ? (
+                  <form onSubmit={(e) => void submitHeaderRename(e)} className="flex items-center gap-1.5 min-w-0 flex-1 max-w-sm">
+                    <label htmlFor="rename-active-chat-input" className="sr-only">
+                      Rename active chat
+                    </label>
+                    <input
+                      id="rename-active-chat-input"
+                      type="text"
+                      autoFocus
+                      maxLength={100}
+                      value={headerTitleDraft}
+                      disabled={isSavingHeaderRename}
+                      onChange={(e) => setHeaderTitleDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setIsRenamingHeader(false);
+                        }
+                      }}
+                      className="flex-1 min-w-0 px-2.5 py-1 text-sm bg-white border border-zinc-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isSavingHeaderRename || !headerTitleDraft.trim()}
+                      aria-label="Save active chat name"
+                      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md disabled:opacity-50 shrink-0"
+                    >
+                      <Check className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingHeaderRename}
+                      onClick={() => setIsRenamingHeader(false)}
+                      aria-label="Cancel renaming active chat"
+                      className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-zinc-100 rounded-md shrink-0"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <h1 className="font-semibold text-slate-900 truncate max-w-[160px] sm:max-w-xs" title={activeChatTitle}>
+                      {activeChatTitle}
+                    </h1>
+                    <button
+                      type="button"
+                      onClick={startHeaderRename}
+                      aria-label="Rename active chat"
+                      title="Rename active chat"
+                      className="p-1 text-slate-400 hover:text-slate-800 hover:bg-zinc-100 rounded-md transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    >
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <span className="hidden sm:inline text-slate-300" aria-hidden="true">
+                      /
+                    </span>
+                    <span className="hidden sm:inline text-slate-600 truncate">
+                      {language} · {provider}
+                    </span>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-sm min-w-0">
+                <h1 className="font-semibold text-slate-900 whitespace-nowrap">
+                  Full History
+                </h1>
+                <span className="text-slate-300" aria-hidden="true">
+                  /
+                </span>
+                <span className="text-slate-600 truncate">
+                  {language} · {provider}
+                </span>
+              </div>
+            )}
           </div>
 
           <button

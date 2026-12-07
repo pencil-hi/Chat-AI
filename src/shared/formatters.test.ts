@@ -10,6 +10,7 @@ import {
   formatHistoryRecords,
   generateHistoryCsv,
   getUniqueDaysDescending,
+  validateChatTitle,
   validateEmail,
 } from './formatters';
 import type { StoredMessageRow } from '../types';
@@ -119,4 +120,21 @@ test('generateHistoryCsv escapes commas, quotes, and newlines properly', () => {
   assert.equal(lines[0], 'Day,Time (UTC),Type,Language,Message,Conversation');
   assert.ok(csv.includes('"Hola, ¿cómo estás?"'));
   assert.ok(csv.includes('"What is ""SQLite"", really?\nExplain briefly."'));
+});
+
+test('validateChatTitle normalizes whitespace and rejects empty or overly long names', () => {
+  assert.deepEqual(validateChatTitle('   Spanish   Practice  '), {
+    valid: true,
+    normalized: 'Spanish Practice',
+  });
+  assert.equal(validateChatTitle('   ').valid, false);
+  assert.equal(validateChatTitle('a'.repeat(101)).valid, false);
+});
+
+test('formatHistoryRecords uses session_title when provided', () => {
+  const renamedRows: StoredMessageRow[] = [
+    { ...SAMPLE_ROWS[0], session_title: 'Spanish Study' },
+  ];
+  const records = formatHistoryRecords(renamedRows);
+  assert.equal(records[0].conversation, 'Spanish Study');
 });

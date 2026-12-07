@@ -35,6 +35,21 @@ export function validateEmail(rawEmail: string): { valid: boolean; normalized: s
   return { valid: true, normalized };
 }
 
+export function validateChatTitle(rawTitle: string): { valid: boolean; normalized: string; error?: string } {
+  const normalized = rawTitle.trim().replace(/\s+/g, ' ');
+  if (!normalized) {
+    return { valid: false, normalized: '', error: 'Chat name cannot be empty.' };
+  }
+  if (normalized.length > 100) {
+    return {
+      valid: false,
+      normalized: normalized.slice(0, 100),
+      error: 'Chat name must be 100 characters or fewer.',
+    };
+  }
+  return { valid: true, normalized };
+}
+
 export function formatHistoryRecords(rows: StoredMessageRow[]): HistoryRecord[] {
   return rows.map((row) => ({
     id: row.id,
@@ -45,7 +60,7 @@ export function formatHistoryRecords(rows: StoredMessageRow[]): HistoryRecord[] 
     aiUsed: row.ai_used,
     language: row.language,
     message: row.content,
-    conversation: `${row.session_id.slice(0, 10)}…`,
+    conversation: row.session_title?.trim() || `${row.session_id.slice(0, 10)}…`,
     sessionId: row.session_id,
     createdAt: row.created_at,
   }));

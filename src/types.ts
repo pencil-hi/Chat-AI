@@ -20,6 +20,7 @@ export interface SessionSummary {
   started_at: string;
   last_message_at: string;
   preview: string;
+  title?: string | null;
   message_count: number;
 }
 
@@ -32,6 +33,7 @@ export interface StoredMessageRow {
   role: MessageRole;
   content: string;
   created_at: string;
+  session_title?: string | null;
 }
 
 export interface HistoryRecord {

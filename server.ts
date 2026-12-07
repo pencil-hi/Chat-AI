@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ChatDatabase } from './server/db.ts';
 import { callModel } from './server/ai.ts';
 import { buildSystemPrompt, LANGUAGES, PROVIDERS } from './src/shared/constants.ts';
-import { nowUtc, validateEmail } from './src/shared/formatters.ts';
+import { nowUtc, validateChatTitle, validateEmail } from './src/shared/formatters.ts';
 import type { ProviderName } from './src/types';
 
 const app = express();
@@ -60,6 +60,32 @@ app.get('/api/chat/sessions', (req, res) => {
 
   const sessions = db.listSessions(check.normalized);
   res.json({ sessions });
+});
+
+app.put('/api/chat/session/rename', (req, res) => {
+  const emailRaw = typeof req.body?.email === 'string' ? req.body.email : '';
+  const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
+  const titleRaw = typeof req.body?.title === 'string' ? req.body.title : '';
+
+  const emailCheck = validateEmail(emailRaw);
+  if (!emailCheck.valid) {
+    res.status(400).json({ error: emailCheck.error });
+    return;
+  }
+  if (!sessionId) {
+    res.status(400).json({ error: 'Session ID is required.' });
+    return;
+  }
+
+  const titleCheck = validateChatTitle(titleRaw);
+  if (!titleCheck.valid) {
+    res.status(400).json({ error: titleCheck.error });
+    return;
+  }
+
+  const savedTitle = db.renameSession(emailCheck.normalized, sessionId, titleCheck.normalized);
+  const sessions = db.listSessions(emailCheck.normalized);
+  res.json({ ok: true, title: savedTitle, sessions });
 });
 
 app.get('/api/chat/history', (req, res) => {
