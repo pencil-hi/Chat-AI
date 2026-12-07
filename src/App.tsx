@@ -32,7 +32,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
 
   const [language, setLanguage] = useState<string>('English');
-  const [provider, setProvider] = useState<ProviderName>('Gemini (free)');
+  const [provider, setProvider] = useState<ProviderName>('Gemini');
   const [openaiConfigured, setOpenaiConfigured] = useState(false);
 
   const [view, setView] = useState<WorkspaceView>('chat');

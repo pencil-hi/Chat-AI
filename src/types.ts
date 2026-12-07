@@ -1,4 +1,4 @@
-export type ProviderName = 'Gemini (free)' | 'ChatGPT (paid)';
+export type ProviderName = 'Gemini' | 'Chat GPT';
 
 export type MessageRole = 'user' | 'assistant';
 

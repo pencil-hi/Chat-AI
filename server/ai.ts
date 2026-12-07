@@ -99,16 +99,16 @@ export async function callModel(
   history: HistoryTurn[],
   systemPrompt: string
 ): Promise<{ reply: string; aiUsed: string }> {
-  if (provider === 'ChatGPT (paid)') {
+  if (provider === 'Chat GPT') {
     try {
       const reply = await callChatGPT(history, systemPrompt);
-      return { reply, aiUsed: 'ChatGPT (paid)' };
+      return { reply, aiUsed: 'Chat GPT' };
     } catch {
       const reply = await callGemini(history, systemPrompt);
-      return { reply, aiUsed: 'Gemini (fallback)' };
+      return { reply, aiUsed: 'Gemini' };
     }
   }
 
   const reply = await callGemini(history, systemPrompt);
-  return { reply, aiUsed: 'Gemini (free)' };
+  return { reply, aiUsed: 'Gemini' };
 }

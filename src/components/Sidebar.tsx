@@ -183,11 +183,6 @@ export function Sidebar({
                 </option>
               ))}
             </select>
-            {provider === 'ChatGPT (paid)' && !openaiConfigured && (
-              <p className="mt-1.5 text-xs text-slate-500">
-                No OpenAI key configured on server; replies will automatically route via Gemini fallback.
-              </p>
-            )}
           </div>
 
           <div>

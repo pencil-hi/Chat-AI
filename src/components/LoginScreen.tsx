@@ -43,7 +43,7 @@ export function LoginScreen({ onGoogleLogin, isLoading, serverError }: LoginScre
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">Dual-Brain Routing</h2>
                 <p className="text-sm text-slate-600 mt-0.5">
-                  Use Gemini by default or select ChatGPT with automatic Gemini fallback.
+                  Use Gemini by default or select Chat GPT with automatic Gemini fallback.
                 </p>
               </div>
             </div>

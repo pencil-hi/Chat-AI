@@ -25,7 +25,7 @@ export const LANGUAGES: Record<string, string> = {
 
 export const LANGUAGE_KEYS = Object.keys(LANGUAGES);
 
-export const PROVIDERS: ProviderName[] = ['Gemini (free)', 'ChatGPT (paid)'];
+export const PROVIDERS: ProviderName[] = ['Gemini', 'Chat GPT'];
 
 export const BASE_PROMPT = `You are a friendly, helpful assistant. Rules:
 - Answer questions clearly and accurately.

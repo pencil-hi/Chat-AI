@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSystemPrompt, LANGUAGES, LANGUAGE_KEYS } from './constants';
+import { buildSystemPrompt, LANGUAGES, LANGUAGE_KEYS, PROVIDERS } from './constants';
 import {
   computeHistoryStats,
   displayTime,
@@ -19,6 +19,10 @@ import {
   validateEmail,
 } from './formatters';
 import type { StoredMessageRow } from '../types';
+
+test('PROVIDERS lists only Gemini and Chat GPT without parentheses', () => {
+  assert.deepEqual(PROVIDERS, ['Gemini', 'Chat GPT']);
+});
 
 test('LANGUAGES includes all 20 world languages', () => {
   assert.equal(LANGUAGE_KEYS.length, 20);

@@ -108,7 +108,7 @@ export async function loadSessionMessages(uid: string, sessionId: string): Promi
       return {
         id: d.id,
         session_id: String(data.sessionId || sessionId),
-        ai_used: String(data.aiUsed || 'Gemini (free)'),
+        ai_used: String(data.aiUsed || 'Gemini'),
         language: String(data.language || 'English'),
         role: (data.role === 'assistant' ? 'assistant' : 'user') as MessageRole,
         content: String(data.content || ''),
@@ -158,7 +158,7 @@ export async function loadAllUserHistory(uid: string, email: string): Promise<St
           id: mDoc.id,
           user_email: email,
           session_id: sid,
-          ai_used: String(data.aiUsed || 'Gemini (free)'),
+          ai_used: String(data.aiUsed || 'Gemini'),
           language: String(data.language || 'English'),
           role: (data.role === 'assistant' ? 'assistant' : 'user') as MessageRole,
           content: String(data.content || ''),
@@ -186,7 +186,7 @@ export async function saveSessionMessage(params: {
     params;
   const msgId = makeMessageId(seq, role);
   const clampedContent = clampMessageContent(content);
-  const safeAiUsed = aiUsed.slice(0, 64) || 'Gemini (free)';
+  const safeAiUsed = aiUsed.slice(0, 64) || 'Gemini';
   const safeLang = language in LANGUAGES ? language : 'English';
   const sessionPath = `users/${uid}/sessions/${sessionId}`;
 
@@ -432,7 +432,7 @@ export async function migrateLegacySqliteChats(
       batch.set(msgRef, {
         ownerUid: uid,
         sessionId: mappedSession.session_id,
-        aiUsed: String(msg.ai_used || 'Gemini (free)').slice(0, 64),
+        aiUsed: String(msg.ai_used || 'Gemini').slice(0, 64),
         language: msg.language in LANGUAGES ? msg.language : 'English',
         role: msg.role === 'assistant' ? 'assistant' : 'user',
         content: clampMessageContent(msg.content || ' '),

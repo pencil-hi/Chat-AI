@@ -20,7 +20,7 @@ app.get('/api/config', (_req, res) => {
 });
 
 app.post('/api/chat/complete', async (req, res) => {
-  const providerRaw = typeof req.body?.provider === 'string' ? req.body.provider : 'Gemini (free)';
+  const providerRaw = typeof req.body?.provider === 'string' ? req.body.provider : 'Gemini';
   const languageRaw = typeof req.body?.language === 'string' ? req.body.language : 'English';
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history : [];
 
@@ -39,9 +39,10 @@ app.post('/api/chat/complete', async (req, res) => {
     return;
   }
 
-  const provider: ProviderName = (PROVIDERS as string[]).includes(providerRaw)
-    ? (providerRaw as ProviderName)
-    : 'Gemini (free)';
+  const normalizedProvider = providerRaw === 'ChatGPT (paid)' ? 'Chat GPT' : providerRaw;
+  const provider: ProviderName = (PROVIDERS as string[]).includes(normalizedProvider)
+    ? (normalizedProvider as ProviderName)
+    : 'Gemini';
   const language = languageRaw in LANGUAGES ? languageRaw : 'English';
 
   try {
