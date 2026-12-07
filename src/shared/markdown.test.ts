@@ -44,3 +44,19 @@ test('parseMarkdownBlocks parses headings, lists, code blocks, and paragraphs', 
     value: 'SELECT * FROM users;',
   });
 });
+
+test('parseMarkdownBlocks parses blockquotes and horizontal rules cleanly', () => {
+  const input = [
+    '> Note: **WAL mode** improves concurrency.',
+    '',
+    '---',
+    '',
+    'Final paragraph.',
+  ].join('\n');
+
+  const blocks = parseMarkdownBlocks(input);
+  assert.equal(blocks.length, 3);
+  assert.equal(blocks[0].type, 'blockquote');
+  assert.deepEqual(blocks[1], { type: 'hr' });
+  assert.equal(blocks[2].type, 'paragraph');
+});

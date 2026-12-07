@@ -9,6 +9,8 @@ export type MarkdownBlock =
   | { type: 'paragraph'; inlines: InlineToken[] }
   | { type: 'ul'; items: InlineToken[][] }
   | { type: 'ol'; items: InlineToken[][] }
+  | { type: 'blockquote'; inlines: InlineToken[] }
+  | { type: 'hr' }
   | { type: 'code'; language: string; value: string };
 
 export function parseInlineMarkdown(text: string): InlineToken[] {
@@ -68,6 +70,12 @@ export function parseMarkdownBlocks(input: string): MarkdownBlock[] {
       continue;
     }
 
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push({ type: 'hr' });
+      i += 1;
+      continue;
+    }
+
     const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
     if (headingMatch) {
       const level = headingMatch[1].length as 1 | 2 | 3;
@@ -77,6 +85,19 @@ export function parseMarkdownBlocks(input: string): MarkdownBlock[] {
         inlines: parseInlineMarkdown(headingMatch[2]),
       });
       i += 1;
+      continue;
+    }
+
+    if (/^>\s?/.test(trimmed)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+        i += 1;
+      }
+      blocks.push({
+        type: 'blockquote',
+        inlines: parseInlineMarkdown(quoteLines.join(' ')),
+      });
       continue;
     }
 
@@ -107,7 +128,9 @@ export function parseMarkdownBlocks(input: string): MarkdownBlock[] {
       if (
         !nextTrimmed ||
         nextTrimmed.startsWith('```') ||
+        /^(-{3,}|\*{3,}|_{3,})$/.test(nextTrimmed) ||
         /^#{1,3}\s+/.test(nextTrimmed) ||
+        /^>\s?/.test(nextTrimmed) ||
         /^[-*]\s+/.test(nextTrimmed) ||
         /^\d+\.\s+/.test(nextTrimmed)
       ) {

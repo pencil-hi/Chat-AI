@@ -46,8 +46,8 @@ export function MarkdownMessage({
     <div
       className={
         compact
-          ? 'space-y-2 text-sm leading-relaxed text-slate-800'
-          : 'space-y-3 text-[15px] leading-[1.65] text-slate-800'
+          ? 'space-y-2.5 text-sm leading-relaxed text-slate-800'
+          : 'space-y-3.5 text-[15px] leading-[1.7] text-slate-800'
       }
     >
       {blocks.map((block, idx) => {
@@ -55,10 +55,10 @@ export function MarkdownMessage({
           case 'heading': {
             const headingClasses =
               block.level === 1
-                ? 'text-base font-bold text-slate-900 pt-1'
+                ? 'text-base font-bold text-slate-900 pt-2'
                 : block.level === 2
-                  ? 'text-[15px] font-semibold text-slate-900 pt-1'
-                  : 'text-sm font-semibold text-slate-900 pt-0.5';
+                  ? 'text-[15px] font-semibold text-slate-900 pt-2'
+                  : 'text-sm font-semibold text-slate-900 pt-1';
             return (
               <h3 key={idx} className={headingClasses}>
                 {renderInlines(block.inlines)}
@@ -67,7 +67,7 @@ export function MarkdownMessage({
           }
           case 'ul':
             return (
-              <ul key={idx} className="list-disc pl-5 space-y-1.5">
+              <ul key={idx} className="list-disc pl-5 space-y-2">
                 {block.items.map((item, itemIdx) => (
                   <li key={itemIdx}>{renderInlines(item)}</li>
                 ))}
@@ -75,12 +75,23 @@ export function MarkdownMessage({
             );
           case 'ol':
             return (
-              <ol key={idx} className="list-decimal pl-5 space-y-1.5">
+              <ol key={idx} className="list-decimal pl-5 space-y-2">
                 {block.items.map((item, itemIdx) => (
                   <li key={itemIdx}>{renderInlines(item)}</li>
                 ))}
               </ol>
             );
+          case 'blockquote':
+            return (
+              <blockquote
+                key={idx}
+                className="border-l-2 border-[#1E3A5F]/40 pl-3.5 py-0.5 text-slate-700 bg-[#FAFBFD] rounded-r-md"
+              >
+                {renderInlines(block.inlines)}
+              </blockquote>
+            );
+          case 'hr':
+            return <hr key={idx} className="border-t border-[#E2E5EC] my-2" />;
           case 'code':
             return (
               <pre

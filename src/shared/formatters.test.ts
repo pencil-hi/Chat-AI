@@ -31,10 +31,12 @@ test('LANGUAGES includes all 20 world languages', () => {
   assert.equal(LANGUAGES.Polish, 'Polski');
 });
 
-test('buildSystemPrompt enforces selected language and falls back to English for unknown keys', () => {
+test('buildSystemPrompt enforces selected language and encourages thorough answers', () => {
   const spanishPrompt = buildSystemPrompt('Spanish');
   assert.match(spanishPrompt, /Write ALL of your responses in Spanish/);
   assert.match(spanishPrompt, /reply in Spanish/);
+  assert.match(spanishPrompt, /practical examples/);
+  assert.doesNotMatch(spanishPrompt, /Keep answers reasonably concise/);
 
   const fallbackPrompt = buildSystemPrompt('Klingon');
   assert.match(fallbackPrompt, /Write ALL of your responses in English/);

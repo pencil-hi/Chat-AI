@@ -131,7 +131,7 @@ export function ChatView({
                         {msg.content}
                       </div>
                     ) : (
-                      <div className="w-full max-w-[94%] sm:max-w-[86%] rounded-xl px-5 py-4 bg-white border border-[#E2E5EC] shadow-[0_1px_2px_rgba(15,23,42,0.04)] break-words">
+                      <div className="w-full max-w-full sm:max-w-[92%] rounded-xl px-6 py-5 bg-white border border-[#E2E5EC] shadow-[0_1px_2px_rgba(15,23,42,0.04)] break-words">
                         <MarkdownMessage content={msg.content} />
                       </div>
                     )}
