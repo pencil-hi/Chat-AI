@@ -1,0 +1,232 @@
+import React from 'react';
+import { History, LogOut, MessageSquare, Plus, X } from 'lucide-react';
+import { LANGUAGES, LANGUAGE_KEYS, PROVIDERS } from '../shared/constants';
+import { displayTime } from '../shared/formatters';
+import type { ProviderName, SessionSummary, WorkspaceView } from '../types';
+
+interface SidebarProps {
+  email: string;
+  provider: ProviderName;
+  onProviderChange: (provider: ProviderName) => void;
+  language: string;
+  onLanguageChange: (language: string) => void;
+  view: WorkspaceView;
+  onViewChange: (view: WorkspaceView) => void;
+  sessions: SessionSummary[];
+  activeSessionId: string;
+  onSelectSession: (sessionId: string) => void;
+  onNewChat: () => void;
+  onLogout: () => void;
+  openaiConfigured: boolean;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+export function Sidebar({
+  email,
+  provider,
+  onProviderChange,
+  language,
+  onLanguageChange,
+  view,
+  onViewChange,
+  sessions,
+  activeSessionId,
+  onSelectSession,
+  onNewChat,
+  onLogout,
+  openaiConfigured,
+  mobileOpen,
+  onCloseMobile,
+}: SidebarProps) {
+  const sidebarBody = (
+    <div className="flex flex-col h-full bg-white border-r border-zinc-200 w-72 shrink-0">
+      <div className="flex items-center justify-between px-5 h-14 border-b border-zinc-200 shrink-0">
+        <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+          MyChat
+        </span>
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          aria-label="Close navigation menu"
+          className="lg:hidden p-2 -mr-2 text-slate-500 hover:text-slate-900 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      <div className="p-4 space-y-5 overflow-y-auto flex-1">
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-slate-500">Signed in as</p>
+          <p className="text-sm font-medium text-slate-900 truncate" title={email}>
+            {email}
+          </p>
+        </div>
+
+        <nav aria-label="Workspace views" className="space-y-1">
+          <p className="text-xs font-medium text-slate-500 mb-1.5">View</p>
+          <button
+            type="button"
+            onClick={() => {
+              onViewChange('chat');
+              onCloseMobile();
+            }}
+            aria-current={view === 'chat' ? 'page' : undefined}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+              view === 'chat'
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-700 hover:bg-zinc-100 hover:text-slate-900'
+            }`}
+          >
+            <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Chat</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onViewChange('history');
+              onCloseMobile();
+            }}
+            aria-current={view === 'history' ? 'page' : undefined}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+              view === 'history'
+                ? 'bg-blue-50 text-blue-700'
+                : 'text-slate-700 hover:bg-zinc-100 hover:text-slate-900'
+            }`}
+          >
+            <History className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Full History</span>
+          </button>
+        </nav>
+
+        <div className="border-t border-zinc-200 pt-4 space-y-4">
+          <div>
+            <label
+              htmlFor="ai-brain-select"
+              className="block text-xs font-medium text-slate-700 mb-1.5"
+            >
+              AI brain
+            </label>
+            <select
+              id="ai-brain-select"
+              value={provider}
+              onChange={(e) => onProviderChange(e.target.value as ProviderName)}
+              className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+            >
+              {PROVIDERS.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            {provider === 'ChatGPT (paid)' && !openaiConfigured && (
+              <p className="mt-1.5 text-xs text-slate-500">
+                No OpenAI key configured on server; replies will automatically route via Gemini fallback.
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="language-select"
+              className="block text-xs font-medium text-slate-700 mb-1.5"
+            >
+              Language
+            </label>
+            <select
+              id="language-select"
+              value={language}
+              onChange={(e) => onLanguageChange(e.target.value)}
+              className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+            >
+              {LANGUAGE_KEYS.map((lang) => (
+                <option key={lang} value={lang}>
+                  {lang} — {LANGUAGES[lang]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="border-t border-zinc-200 pt-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">Conversations</span>
+            <button
+              type="button"
+              onClick={() => {
+                onNewChat();
+                onCloseMobile();
+              }}
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded px-1.5 py-1"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>New chat</span>
+            </button>
+          </div>
+
+          {sessions.length === 0 ? (
+            <p className="text-xs text-slate-500 py-1">
+              Your active session will appear here after your first message.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {sessions.map((s) => {
+                const isActive = view === 'chat' && s.session_id === activeSessionId;
+                return (
+                  <li key={s.session_id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectSession(s.session_id);
+                        onCloseMobile();
+                      }}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg transition-colors ${
+                        isActive
+                          ? 'bg-zinc-100 text-slate-900'
+                          : 'text-slate-700 hover:bg-zinc-50 hover:text-slate-900'
+                      }`}
+                    >
+                      <p className="text-xs font-medium truncate">{s.preview}</p>
+                      <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+                        {displayTime(s.last_message_at)} UTC · {s.message_count}
+                      </p>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <div className="p-4 border-t border-zinc-200 shrink-0">
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-zinc-300 rounded-lg hover:bg-zinc-50 hover:text-slate-900 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          <LogOut className="w-4 h-4" aria-hidden="true" />
+          <span>Sign out</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <aside className="hidden lg:flex h-screen sticky top-0">{sidebarBody}</aside>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-900/30"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative z-50 h-full">{sidebarBody}</aside>
+        </div>
+      )}
+    </>
+  );
+}

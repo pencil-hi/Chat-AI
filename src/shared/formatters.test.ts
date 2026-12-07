@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildSystemPrompt, LANGUAGES, LANGUAGE_KEYS } from './constants';
+import {
+  computeHistoryStats,
+  displayTime,
+  extractDay,
+  extractTimeUtc,
+  filterHistoryRecords,
+  formatHistoryRecords,
+  generateHistoryCsv,
+  getUniqueDaysDescending,
+  validateEmail,
+} from './formatters';
+import type { StoredMessageRow } from '../types';
+
+test('LANGUAGES includes all 20 world languages', () => {
+  assert.equal(LANGUAGE_KEYS.length, 20);
+  assert.equal(LANGUAGES.English, 'English');
+  assert.equal(LANGUAGES.Japanese, '日本語 (Japanese)');
+  assert.equal(LANGUAGES.Polish, 'Polski');
+});
+
+test('buildSystemPrompt enforces selected language and falls back to English for unknown keys', () => {
+  const spanishPrompt = buildSystemPrompt('Spanish');
+  assert.match(spanishPrompt, /Write ALL of your responses in Spanish/);
+  assert.match(spanishPrompt, /reply in Spanish/);
+
+  const fallbackPrompt = buildSystemPrompt('Klingon');
+  assert.match(fallbackPrompt, /Write ALL of your responses in English/);
+});
+
+test('UTC timestamp helpers format day, time, and display strings cleanly', () => {
+  const iso = '2026-12-07T19:39:12.123Z';
+  assert.equal(displayTime(iso), '2026-12-07 19:39');
+  assert.equal(extractDay(iso), '2026-12-07');
+  assert.equal(extractTimeUtc(iso), '19:39:12');
+});
+
+test('validateEmail trims, lowercases, and rejects invalid addresses', () => {
+  assert.deepEqual(validateEmail('  Alice@Example.com  '), {
+    valid: true,
+    normalized: 'alice@example.com',
+  });
+  assert.equal(validateEmail('').valid, false);
+  assert.equal(validateEmail('notanemail').valid, false);
+  assert.equal(validateEmail('alice@localhost').valid, false);
+});
+
+const SAMPLE_ROWS: StoredMessageRow[] = [
+  {
+    id: 3,
+    user_email: 'alice@example.com',
+    session_id: '2026-12-08T09:00:00.000Z',
+    ai_used: 'Gemini (fallback)',
+    language: 'Spanish',
+    role: 'assistant',
+    content: '¡Hola! ¿En qué puedo ayudarte hoy?',
+    created_at: '2026-12-08T09:00:05.000Z',
+  },
+  {
+    id: 2,
+    user_email: 'alice@example.com',
+    session_id: '2026-12-08T09:00:00.000Z',
+    ai_used: 'ChatGPT (paid)',
+    language: 'Spanish',
+    role: 'user',
+    content: 'Hola, ¿cómo estás?',
+    created_at: '2026-12-08T09:00:00.000Z',
+  },
+  {
+    id: 1,
+    user_email: 'alice@example.com',
+    session_id: '2026-12-07T19:39:12.000Z',
+    ai_used: 'Gemini (free)',
+    language: 'English',
+    role: 'user',
+    content: 'What is "SQLite", really?\nExplain briefly.',
+    created_at: '2026-12-07T19:39:12.000Z',
+  },
+];
+
+test('formatHistoryRecords, filterHistoryRecords, and computeHistoryStats behave identically to Python spec', () => {
+  const records = formatHistoryRecords(SAMPLE_ROWS);
+  assert.equal(records.length, 3);
+  assert.equal(records[0].type, 'Answer (Gemini (fallback))');
+  assert.equal(records[1].type, 'Question (you)');
+  assert.equal(records[0].conversation, '2026-12-08…');
+
+  const stats = computeHistoryStats(records);
+  assert.deepEqual(stats, {
+    totalMessages: 3,
+    questionsAsked: 2,
+    daysActive: 2,
+    languagesUsed: 2,
+  });
+
+  const days = getUniqueDaysDescending(records);
+  assert.deepEqual(days, ['2026-12-08', '2026-12-07']);
+
+  const spanishOnly = filterHistoryRecords(records, { language: 'Spanish', day: 'All' });
+  assert.equal(spanishOnly.length, 2);
+
+  const dayOnly = filterHistoryRecords(records, { language: 'All', day: '2026-12-07' });
+  assert.equal(dayOnly.length, 1);
+
+  const searchFiltered = filterHistoryRecords(records, {
+    language: 'All',
+    day: 'All',
+    searchQuery: 'sqlite',
+  });
+  assert.equal(searchFiltered.length, 1);
+});
+
+test('generateHistoryCsv escapes commas, quotes, and newlines properly', () => {
+  const records = formatHistoryRecords(SAMPLE_ROWS);
+  const csv = generateHistoryCsv(records);
+  const lines = csv.split('\r\n');
+  assert.equal(lines[0], 'Day,Time (UTC),Type,Language,Message,Conversation');
+  assert.ok(csv.includes('"Hola, ¿cómo estás?"'));
+  assert.ok(csv.includes('"What is ""SQLite"", really?\nExplain briefly."'));
+});

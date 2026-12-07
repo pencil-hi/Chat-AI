@@ -1,0 +1,6 @@
+{
+  "name": "MyChat",
+  "description": "Multilingual general-purpose AI chat workspace with persistent SQLite history, automatic model fallback, and CSV export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
