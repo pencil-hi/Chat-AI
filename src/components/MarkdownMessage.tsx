@@ -1,5 +1,56 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Download, ImageOff } from 'lucide-react';
 import { parseMarkdownBlocks, type InlineToken } from '../shared/markdown';
+
+function GeneratedPicture({
+  url,
+  alt,
+  compact,
+}: {
+  url: string;
+  alt: string;
+  compact: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className="flex items-center gap-2.5 p-3 rounded-lg bg-[#FAFBFD] border border-[#E2E5EC] text-xs text-slate-600">
+        <ImageOff className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+        <span>Picture unavailable ({alt})</span>
+      </div>
+    );
+  }
+
+  return (
+    <figure className={compact ? 'max-w-[220px]' : 'space-y-2'}>
+      <img
+        src={url}
+        alt={alt}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={
+          compact
+            ? 'rounded-lg border border-[#E2E5EC] max-h-36 w-auto object-cover bg-[#FAFBFD]'
+            : 'rounded-xl border border-[#E2E5EC] max-h-[420px] w-auto max-w-full object-contain bg-[#FAFBFD]'
+        }
+      />
+      {!compact && (
+        <figcaption className="flex items-center justify-between gap-3 text-xs text-slate-500">
+          <span className="truncate">{alt}</span>
+          <a
+            href={url}
+            download
+            className="inline-flex items-center gap-1 text-[#1E3A5F] hover:underline font-medium shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Download</span>
+          </a>
+        </figcaption>
+      )}
+    </figure>
+  );
+}
 
 function renderInlines(tokens: InlineToken[]): React.ReactNode[] {
   return tokens.map((token, idx) => {
@@ -92,6 +143,15 @@ export function MarkdownMessage({
             );
           case 'hr':
             return <hr key={idx} className="border-t border-[#E2E5EC] my-2" />;
+          case 'image':
+            return (
+              <GeneratedPicture
+                key={idx}
+                url={block.url}
+                alt={block.alt}
+                compact={compact}
+              />
+            );
           case 'code':
             return (
               <pre

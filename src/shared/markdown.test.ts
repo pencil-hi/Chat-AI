@@ -60,3 +60,23 @@ test('parseMarkdownBlocks parses blockquotes and horizontal rules cleanly', () =
   assert.deepEqual(blocks[1], { type: 'hr' });
   assert.equal(blocks[2].type, 'paragraph');
 });
+
+test('parseMarkdownBlocks allows only safe local generated image URLs', () => {
+  const input = [
+    '![Sunny lake](/api/images/img_1765140000000_abcd.png)',
+    '',
+    '![Blocked](https://evil.example/pic.png)',
+    '',
+    '![Bad](javascript:alert(1))',
+  ].join('\n');
+
+  const blocks = parseMarkdownBlocks(input);
+  assert.equal(blocks.length, 3);
+  assert.deepEqual(blocks[0], {
+    type: 'image',
+    alt: 'Sunny lake',
+    url: '/api/images/img_1765140000000_abcd.png',
+  });
+  assert.equal(blocks[1].type, 'paragraph');
+  assert.equal(blocks[2].type, 'paragraph');
+});

@@ -46,6 +46,7 @@ export default function App() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [sendingMode, setSendingMode] = useState<'text' | 'image'>('text');
   const [isLoadingSession, setIsLoadingSession] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
@@ -268,6 +269,28 @@ export default function App() {
     };
   };
 
+  const requestImageGeneration = async (
+    prompt: string
+  ): Promise<{ imageUrl: string; aiUsed: string }> => {
+    const res = await fetch('/api/chat/image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        provider,
+        language,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Unable to create a picture right now — please try again.');
+    }
+    return {
+      imageUrl: String(data.imageUrl || ''),
+      aiUsed: String(data.aiUsed || provider),
+    };
+  };
+
   const handleSendMessage = async (content: string) => {
     if (!firebaseUser) return;
     const userTimestamp = nowUtc();
@@ -282,6 +305,7 @@ export default function App() {
     };
     const priorHistory = messages.map((m) => ({ role: m.role, content: m.content }));
     setMessages((prev) => [...prev, optimisticMsg]);
+    setSendingMode('text');
     setIsSending(true);
     setChatError(null);
 
@@ -335,12 +359,82 @@ export default function App() {
     }
   };
 
+  const handleMakePicture = async (prompt: string) => {
+    if (!firebaseUser) return;
+    const userContent = `Make a picture: ${prompt}`;
+    const userTimestamp = nowUtc();
+    const userSeq = Date.now() * 1000;
+    const optimisticMsg: ChatMessage = {
+      ai_used: provider,
+      language,
+      role: 'user',
+      content: userContent,
+      created_at: userTimestamp,
+      seq: userSeq,
+    };
+    setMessages((prev) => [...prev, optimisticMsg]);
+    setSendingMode('image');
+    setIsSending(true);
+    setChatError(null);
+
+    let sessionAfterUser: SessionSummary | null =
+      sessions.find((s) => s.session_id === activeSessionId) || null;
+
+    try {
+      const userSave = await saveSessionMessage({
+        uid: firebaseUser.uid,
+        sessionId: activeSessionId,
+        existingSession: sessionAfterUser,
+        role: 'user',
+        aiUsed: provider,
+        language,
+        content: userContent,
+        createdAtIso: userTimestamp,
+        seq: userSeq,
+      });
+      sessionAfterUser = userSave.updatedSession;
+      upsertSessionInList(sessionAfterUser);
+      setMessages((prev) => [...prev.slice(0, -1), userSave.savedMessage]);
+
+      const { imageUrl, aiUsed } = await requestImageGeneration(prompt);
+      const safeAlt = prompt.replace(/[\[\]\r\n]/g, ' ').trim().slice(0, 140) || 'Generated picture';
+      const assistantContent = `Here is your picture:\n\n![${safeAlt}](${imageUrl})`;
+
+      const assistantTimestamp = nowUtc();
+      const assistantSeq = Math.max(Date.now() * 1000, userSeq + 1);
+      const assistantSave = await saveSessionMessage({
+        uid: firebaseUser.uid,
+        sessionId: activeSessionId,
+        existingSession: sessionAfterUser,
+        role: 'assistant',
+        aiUsed,
+        language,
+        content: assistantContent,
+        createdAtIso: assistantTimestamp,
+        seq: assistantSeq,
+      });
+      upsertSessionInList(assistantSave.updatedSession);
+      setMessages((prev) => [...prev, assistantSave.savedMessage]);
+    } catch (err) {
+      setChatError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to create a picture right now. Please try again.'
+      );
+    } finally {
+      setIsSending(false);
+      setSendingMode('text');
+    }
+  };
+
   const handleRetryLast = async () => {
     if (!firebaseUser || isSending || messages.length === 0) return;
     const lastMessage = messages[messages.length - 1];
     if (lastMessage.role !== 'user') return;
 
     const alreadySaved = Boolean(lastMessage.id);
+    const isImagePrompt = lastMessage.content.startsWith('Make a picture: ');
+    setSendingMode(isImagePrompt ? 'image' : 'text');
     setIsSending(true);
     setChatError(null);
 
@@ -348,7 +442,7 @@ export default function App() {
       sessions.find((s) => s.session_id === activeSessionId) || null;
 
     try {
-      let lastSeq = lastMessage.seq ?? Date.now() * 1000;
+      const lastSeq = lastMessage.seq ?? Date.now() * 1000;
       if (!alreadySaved) {
         const userSave = await saveSessionMessage({
           uid: firebaseUser.uid,
@@ -366,8 +460,21 @@ export default function App() {
         setMessages((prev) => [...prev.slice(0, -1), userSave.savedMessage]);
       }
 
-      const historyTurns = messages.map((m) => ({ role: m.role, content: m.content }));
-      const { reply, aiUsed } = await requestModelCompletion(historyTurns);
+      let reply: string;
+      let aiUsed: string;
+      if (isImagePrompt) {
+        const imagePrompt = lastMessage.content.slice('Make a picture: '.length).trim();
+        const result = await requestImageGeneration(imagePrompt);
+        const safeAlt = imagePrompt.replace(/[\[\]\r\n]/g, ' ').trim().slice(0, 140) || 'Generated picture';
+        reply = `Here is your picture:\n\n![${safeAlt}](${result.imageUrl})`;
+        aiUsed = result.aiUsed;
+      } else {
+        const historyTurns = messages.map((m) => ({ role: m.role, content: m.content }));
+        const result = await requestModelCompletion(historyTurns);
+        reply = result.reply;
+        aiUsed = result.aiUsed;
+      }
+
       const assistantTimestamp = nowUtc();
       const assistantSeq = Math.max(Date.now() * 1000, lastSeq + 1);
       const assistantSave = await saveSessionMessage({
@@ -389,6 +496,7 @@ export default function App() {
       );
     } finally {
       setIsSending(false);
+      setSendingMode('text');
     }
   };
 
@@ -617,9 +725,11 @@ export default function App() {
             language={language}
             provider={provider}
             isSending={isSending}
+            sendingMode={sendingMode}
             isLoadingSession={isLoadingSession}
             error={chatError}
             onSendMessage={handleSendMessage}
+            onMakePicture={handleMakePicture}
             onRetryLast={handleRetryLast}
           />
         ) : (

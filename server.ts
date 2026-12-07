@@ -3,13 +3,14 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ChatDatabase } from './server/db.ts';
-import { callModel, type HistoryTurn } from './server/ai.ts';
+import { callModel, generatePicture, type HistoryTurn } from './server/ai.ts';
 import { buildSystemPrompt, LANGUAGES, PROVIDERS } from './src/shared/constants.ts';
 import { clampMessageContent, validateEmail } from './src/shared/formatters.ts';
 import type { ProviderName } from './src/types';
 
 const app = express();
 const dbPath = process.env.DB_PATH || path.resolve(process.cwd(), 'app.db');
+const imagesDir = path.resolve(process.cwd(), 'generated-images');
 
 app.use(express.json({ limit: '1mb' }));
 
@@ -54,6 +55,53 @@ app.post('/api/chat/complete', async (req, res) => {
       err instanceof Error ? err.message : 'Unable to reach AI provider right now.';
     res.status(502).json({ error: errorMessage });
   }
+});
+
+app.post('/api/chat/image', async (req, res) => {
+  const providerRaw = typeof req.body?.provider === 'string' ? req.body.provider : 'Gemini';
+  const promptRaw = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+
+  if (!promptRaw) {
+    res.status(400).json({ error: 'Type what picture you want to make first.' });
+    return;
+  }
+
+  const normalizedProvider = providerRaw === 'ChatGPT (paid)' ? 'Chat GPT' : providerRaw;
+  const provider: ProviderName = (PROVIDERS as string[]).includes(normalizedProvider)
+    ? (normalizedProvider as ProviderName)
+    : 'Gemini';
+
+  try {
+    const { imageBase64, aiUsed } = await generatePicture(provider, promptRaw.slice(0, 2000));
+    fs.mkdirSync(imagesDir, { recursive: true });
+    const filename = `img_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.png`;
+    const targetPath = path.join(imagesDir, filename);
+    fs.writeFileSync(targetPath, Buffer.from(imageBase64, 'base64'));
+    res.json({
+      imageUrl: `/api/images/${filename}`,
+      aiUsed,
+    });
+  } catch (err) {
+    const errorMessage =
+      err instanceof Error ? err.message : 'Unable to generate picture right now.';
+    res.status(400).json({ error: errorMessage });
+  }
+});
+
+app.get('/api/images/:filename', (req, res) => {
+  const filename = path.basename(req.params.filename || '');
+  if (!/^[a-zA-Z0-9_-]+\.png$/.test(filename)) {
+    res.status(400).json({ error: 'Invalid image name.' });
+    return;
+  }
+  const filePath = path.resolve(imagesDir, filename);
+  if (!filePath.startsWith(imagesDir + path.sep) || !fs.existsSync(filePath)) {
+    res.status(404).json({ error: 'Image not found.' });
+    return;
+  }
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.sendFile(filePath);
 });
 
 app.get('/api/legacy/export', (req, res) => {

@@ -11,7 +11,14 @@ export type MarkdownBlock =
   | { type: 'ol'; items: InlineToken[][] }
   | { type: 'blockquote'; inlines: InlineToken[] }
   | { type: 'hr' }
+  | { type: 'image'; alt: string; url: string }
   | { type: 'code'; language: string; value: string };
+
+const SAFE_GENERATED_IMAGE_RE = /^\/api\/images\/[a-zA-Z0-9_-]+\.png$/;
+
+export function isSafeGeneratedImageUrl(url: string): boolean {
+  return SAFE_GENERATED_IMAGE_RE.test(url.trim());
+}
 
 export function parseInlineMarkdown(text: string): InlineToken[] {
   const tokens: InlineToken[] = [];
@@ -76,6 +83,17 @@ export function parseMarkdownBlocks(input: string): MarkdownBlock[] {
       continue;
     }
 
+    const imageMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    if (imageMatch && isSafeGeneratedImageUrl(imageMatch[2])) {
+      blocks.push({
+        type: 'image',
+        alt: imageMatch[1].trim() || 'Generated picture',
+        url: imageMatch[2].trim(),
+      });
+      i += 1;
+      continue;
+    }
+
     const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
     if (headingMatch) {
       const level = headingMatch[1].length as 1 | 2 | 3;
@@ -125,10 +143,12 @@ export function parseMarkdownBlocks(input: string): MarkdownBlock[] {
     i += 1;
     while (i < lines.length) {
       const nextTrimmed = lines[i].trim();
+      const nextImg = nextTrimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
       if (
         !nextTrimmed ||
         nextTrimmed.startsWith('```') ||
         /^(-{3,}|\*{3,}|_{3,})$/.test(nextTrimmed) ||
+        (nextImg && isSafeGeneratedImageUrl(nextImg[2])) ||
         /^#{1,3}\s+/.test(nextTrimmed) ||
         /^>\s?/.test(nextTrimmed) ||
         /^[-*]\s+/.test(nextTrimmed) ||
