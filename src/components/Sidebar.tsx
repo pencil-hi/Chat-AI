@@ -78,8 +78,8 @@ export function Sidebar({
   };
 
   const sidebarBody = (
-    <div className="flex flex-col h-full bg-white border-r border-zinc-200 w-72 shrink-0">
-      <div className="flex items-center justify-between px-5 h-14 border-b border-zinc-200 shrink-0">
+    <div className="flex flex-col h-full bg-[#F0F2F5] border-r border-[#E2E5EC] w-72 shrink-0">
+      <div className="flex items-center justify-between px-5 h-14 border-b border-[#E2E5EC] shrink-0">
         <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
           MyChat
         </span>
@@ -87,14 +87,14 @@ export function Sidebar({
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation menu"
-          className="lg:hidden p-2 -mr-2 text-slate-500 hover:text-slate-900 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          className="lg:hidden p-2 -mr-2 text-slate-500 hover:text-slate-900 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
         >
           <X className="w-5 h-5" />
         </button>
       </div>
 
       <div className="p-4 space-y-5 overflow-y-auto flex-1">
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <p className="text-xs font-medium text-slate-500">Signed in as</p>
           <p className="text-sm font-medium text-slate-900 truncate" title={email}>
             {email}
@@ -112,8 +112,8 @@ export function Sidebar({
             aria-current={view === 'chat' ? 'page' : undefined}
             className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
               view === 'chat'
-                ? 'bg-blue-50 text-blue-700'
-                : 'text-slate-700 hover:bg-zinc-100 hover:text-slate-900'
+                ? 'bg-white text-[#1E3A5F] border border-[#E2E5EC] shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
+                : 'text-slate-700 border border-transparent hover:bg-white/60 hover:text-slate-900'
             }`}
           >
             <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -129,8 +129,8 @@ export function Sidebar({
             aria-current={view === 'history' ? 'page' : undefined}
             className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
               view === 'history'
-                ? 'bg-blue-50 text-blue-700'
-                : 'text-slate-700 hover:bg-zinc-100 hover:text-slate-900'
+                ? 'bg-white text-[#1E3A5F] border border-[#E2E5EC] shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
+                : 'text-slate-700 border border-transparent hover:bg-white/60 hover:text-slate-900'
             }`}
           >
             <History className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -138,7 +138,7 @@ export function Sidebar({
           </button>
         </nav>
 
-        <div className="border-t border-zinc-200 pt-4 space-y-4">
+        <div className="border-t border-[#E2E5EC] pt-4 space-y-4">
           <div>
             <label
               htmlFor="ai-brain-select"
@@ -150,7 +150,7 @@ export function Sidebar({
               id="ai-brain-select"
               value={provider}
               onChange={(e) => onProviderChange(e.target.value as ProviderName)}
-              className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+              className="w-full px-3 py-2 text-sm bg-white border border-[#D5D9E2] rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
             >
               {PROVIDERS.map((p) => (
                 <option key={p} value={p}>
@@ -176,7 +176,7 @@ export function Sidebar({
               id="language-select"
               value={language}
               onChange={(e) => onLanguageChange(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+              className="w-full px-3 py-2 text-sm bg-white border border-[#D5D9E2] rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
             >
               {LANGUAGE_KEYS.map((lang) => (
                 <option key={lang} value={lang}>
@@ -187,7 +187,7 @@ export function Sidebar({
           </div>
         </div>
 
-        <div className="border-t border-zinc-200 pt-4 space-y-2.5">
+        <div className="border-t border-[#E2E5EC] pt-4 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">Conversations</span>
             <button
@@ -196,7 +196,7 @@ export function Sidebar({
                 onNewChat();
                 onCloseMobile();
               }}
-              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded px-1.5 py-1"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F] hover:text-[#172E4D] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] rounded px-1.5 py-1"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>New chat</span>
@@ -215,7 +215,7 @@ export function Sidebar({
 
                 if (isEditing) {
                   return (
-                    <li key={s.session_id} className="p-1.5 bg-zinc-50 border border-zinc-200 rounded-lg">
+                    <li key={s.session_id} className="p-1.5 bg-white border border-[#D5D9E2] rounded-lg shadow-2xs">
                       <form onSubmit={(e) => void submitRename(e, s.session_id)} className="space-y-1.5">
                         <label htmlFor={`rename-chat-${s.session_id}`} className="sr-only">
                           New chat name
@@ -238,13 +238,13 @@ export function Sidebar({
                                 cancelRename();
                               }
                             }}
-                            className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-zinc-300 rounded text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                            className="flex-1 min-w-0 px-2 py-1 text-xs bg-[#FAFBFD] border border-[#D5D9E2] rounded text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
                           />
                           <button
                             type="submit"
                             disabled={isSavingRename}
                             aria-label="Save chat name"
-                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+                            className="p-1.5 text-[#1E3A5F] hover:bg-[#F0F2F5] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] shrink-0"
                           >
                             <Check className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
@@ -253,7 +253,7 @@ export function Sidebar({
                             disabled={isSavingRename}
                             onClick={cancelRename}
                             aria-label="Cancel rename"
-                            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-zinc-200 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+                            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-[#F0F2F5] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] shrink-0"
                           >
                             <X className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
@@ -271,10 +271,10 @@ export function Sidebar({
                 return (
                   <li key={s.session_id}>
                     <div
-                      className={`flex items-center gap-1 rounded-lg transition-colors ${
+                      className={`flex items-center gap-1 rounded-lg transition-colors border ${
                         isActive
-                          ? 'bg-zinc-100 text-slate-900'
-                          : 'text-slate-700 hover:bg-zinc-50 hover:text-slate-900'
+                          ? 'bg-white text-slate-900 border-[#E2E5EC] shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
+                          : 'text-slate-700 border-transparent hover:bg-white/60 hover:text-slate-900'
                       }`}
                     >
                       <button
@@ -283,7 +283,7 @@ export function Sidebar({
                           onSelectSession(s.session_id);
                           onCloseMobile();
                         }}
-                        className="flex-1 min-w-0 text-left px-2.5 py-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                        className="flex-1 min-w-0 text-left px-2.5 py-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
                       >
                         <p className="text-xs font-medium truncate">{s.preview}</p>
                         <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
@@ -296,7 +296,7 @@ export function Sidebar({
                         onClick={() => startRename(s)}
                         aria-label={`Rename chat "${s.preview}"`}
                         title="Rename chat"
-                        className="p-1.5 mr-1 text-slate-400 hover:text-slate-800 hover:bg-zinc-200/70 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+                        className="p-1.5 mr-1 text-slate-400 hover:text-[#1E3A5F] hover:bg-[#F0F2F5] rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] shrink-0"
                       >
                         <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -309,11 +309,11 @@ export function Sidebar({
         </div>
       </div>
 
-      <div className="p-4 border-t border-zinc-200 shrink-0">
+      <div className="p-4 border-t border-[#E2E5EC] shrink-0">
         <button
           type="button"
           onClick={onLogout}
-          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-zinc-300 rounded-lg hover:bg-zinc-50 hover:text-slate-900 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-[#D5D9E2] rounded-lg hover:bg-[#FAFBFD] hover:text-slate-900 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
         >
           <LogOut className="w-4 h-4" aria-hidden="true" />
           <span>Sign out</span>

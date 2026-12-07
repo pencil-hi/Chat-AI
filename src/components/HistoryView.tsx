@@ -9,6 +9,7 @@ import {
   getUniqueDaysDescending,
 } from '../shared/formatters';
 import type { StoredMessageRow } from '../types';
+import { MarkdownMessage } from './MarkdownMessage';
 
 interface HistoryViewProps {
   rows: StoredMessageRow[];
@@ -58,13 +59,15 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
 
   if (isLoading) {
     return (
-      <div className="p-6 sm:p-8 max-w-6xl mx-auto w-full space-y-6" aria-label="Loading full history">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[0, 1, 2, 3].map((idx) => (
-            <div key={idx} className="h-20 bg-zinc-100 rounded-xl animate-pulse" />
-          ))}
+      <div className="flex-1 bg-[#F5F6F8] overflow-y-auto">
+        <div className="p-6 sm:p-8 max-w-6xl mx-auto w-full space-y-6" aria-label="Loading full history">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="h-20 bg-[#EAECEF] rounded-xl animate-pulse" />
+            ))}
+          </div>
+          <div className="h-80 bg-[#EAECEF] rounded-xl animate-pulse" />
         </div>
-        <div className="h-80 bg-zinc-100 rounded-xl animate-pulse" />
       </div>
     );
   }
@@ -82,7 +85,7 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
   if (records.length === 0) {
     return (
       <div className="p-6 sm:p-8 max-w-4xl mx-auto w-full py-16">
-        <div className="bg-white border border-zinc-200 rounded-xl p-8 text-center space-y-4">
+        <div className="bg-white border border-[#E2E5EC] rounded-xl p-8 text-center space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <h2 className="text-xl font-semibold text-slate-900">
             Complete Question &amp; Answer Record
           </h2>
@@ -92,7 +95,7 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
           <button
             type="button"
             onClick={onStartChat}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#1E3A5F] rounded-lg hover:bg-[#172E4D] transition-colors whitespace-nowrap"
           >
             <MessageSquare className="w-4 h-4" aria-hidden="true" />
             <span>Start a Conversation</span>
@@ -103,7 +106,7 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
   }
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
+    <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 bg-[#F5F6F8]">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -119,7 +122,7 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
             type="button"
             onClick={handleDownloadCsv}
             disabled={filtered.length === 0}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-800 bg-white border border-zinc-300 rounded-lg hover:bg-zinc-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-800 bg-white border border-[#D5D9E2] rounded-lg hover:bg-[#FAFBFD] disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
             <span>Download as CSV</span>
@@ -128,7 +131,7 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
 
         <section
           aria-label="Quick stats"
-          className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-zinc-200 border border-zinc-200 rounded-xl overflow-hidden"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#E2E5EC] border border-[#E2E5EC] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
         >
           <div className="bg-white p-4 sm:px-5">
             <p className="text-xs font-medium text-slate-500">Total messages</p>
@@ -168,7 +171,7 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
               id="history-filter-language"
               value={langFilter}
               onChange={(e) => setLangFilter(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+              className="w-full px-3 py-2 text-sm bg-white border border-[#D5D9E2] rounded-lg text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
             >
               <option value="All">All</option>
               {LANGUAGE_KEYS.map((lang) => (
@@ -190,7 +193,7 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
               id="history-filter-day"
               value={dayFilter}
               onChange={(e) => setDayFilter(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-lg text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+              className="w-full px-3 py-2 text-sm bg-white border border-[#D5D9E2] rounded-lg text-slate-900 tabular-nums shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
             >
               <option value="All">All</option>
               {availableDays.map((day) => (
@@ -219,28 +222,28 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search text or model..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-zinc-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-[#D5D9E2] rounded-lg text-slate-900 placeholder:text-slate-400 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
               />
             </div>
           </div>
         </section>
 
         {filtered.length === 0 ? (
-          <div className="bg-white border border-zinc-200 rounded-xl p-8 text-center space-y-3">
+          <div className="bg-white border border-[#E2E5EC] rounded-xl p-8 text-center space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
             <p className="text-sm text-slate-700">
               No messages match the current filters.
             </p>
             <button
               type="button"
               onClick={resetFilters}
-              className="px-3.5 py-2 text-sm font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+              className="px-3.5 py-2 text-sm font-medium text-[#1E3A5F] bg-[#F0F2F5] border border-[#E2E5EC] rounded-lg hover:bg-[#E4E7EE] transition-colors"
             >
               Clear filters
             </button>
           </div>
         ) : (
           <>
-            <div className="sm:hidden bg-white border border-zinc-200 rounded-xl divide-y divide-zinc-200">
+            <div className="sm:hidden bg-white border border-[#E2E5EC] rounded-xl divide-y divide-[#EAECEF] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
               {filtered.map((rec) => (
                 <article key={rec.id} className="p-4 space-y-2">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
@@ -252,18 +255,24 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
                       {rec.day} {rec.timeUtc} UTC
                     </span>
                   </div>
-                  <p className="text-sm text-slate-900 whitespace-pre-wrap break-words">
-                    {rec.message}
-                  </p>
+                  {rec.type.startsWith('Answer') ? (
+                    <div className="break-words">
+                      <MarkdownMessage content={rec.message} compact />
+                    </div>
+                  ) : (
+                    <p className="text-sm leading-relaxed text-slate-900 whitespace-pre-wrap break-words">
+                      {rec.message}
+                    </p>
+                  )}
                 </article>
               ))}
             </div>
 
-            <div className="hidden sm:block bg-white border border-zinc-200 rounded-xl overflow-hidden">
+            <div className="hidden sm:block bg-white border border-[#E2E5EC] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-slate-600">
+                    <tr className="border-b border-[#E2E5EC] bg-[#FAFBFD] text-xs font-semibold text-slate-600">
                       <th scope="col" className="py-3 px-4 whitespace-nowrap">
                         Day
                       </th>
@@ -284,9 +293,9 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-200 text-sm text-slate-800">
+                  <tbody className="divide-y divide-[#EAECEF] text-sm text-slate-800">
                     {filtered.map((rec) => (
-                      <tr key={rec.id} className="hover:bg-zinc-50 transition-colors align-top">
+                      <tr key={rec.id} className="hover:bg-[#FAFBFD] transition-colors align-top">
                         <td className="py-3 px-4 font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">
                           {rec.day}
                         </td>
@@ -299,8 +308,12 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
                         <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
                           {rec.language}
                         </td>
-                        <td className="py-3 px-4 text-sm text-slate-900 whitespace-pre-wrap break-words max-w-xl">
-                          {rec.message}
+                        <td className="py-3 px-4 text-sm leading-relaxed text-slate-900 break-words max-w-xl">
+                          {rec.type.startsWith('Answer') ? (
+                            <MarkdownMessage content={rec.message} compact />
+                          ) : (
+                            <div className="whitespace-pre-wrap">{rec.message}</div>
+                          )}
                         </td>
                         <td className="py-3 px-4 font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
                           {rec.conversation}

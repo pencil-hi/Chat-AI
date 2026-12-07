@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { RefreshCw, Send } from 'lucide-react';
+import { ArrowUpRight, RefreshCw, Send } from 'lucide-react';
 import { displayTime } from '../shared/formatters';
+import { MarkdownMessage } from './MarkdownMessage';
 import type { ChatMessage, ProviderName } from '../types';
 
 interface ChatViewProps {
@@ -33,10 +34,18 @@ export function ChatView({
 }: ChatViewProps) {
   const [draft, setDraft] = useState('');
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, isSending]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }, [draft]);
 
   const submitDraft = async () => {
     const trimmed = draft.trim();
@@ -58,22 +67,24 @@ export function ChatView({
   };
 
   return (
-    <div className="flex flex-col flex-1 min-h-0">
+    <div className="flex flex-col flex-1 min-h-0 bg-[#F5F6F8]">
       <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
         <div className="max-w-3xl mx-auto space-y-6">
           {isLoadingSession ? (
             <div className="space-y-4 py-4" aria-label="Loading conversation">
-              <div className="h-16 bg-zinc-100 rounded-lg animate-pulse" />
-              <div className="h-24 bg-zinc-100 rounded-lg animate-pulse" />
+              <div className="h-16 bg-white border border-[#E2E5EC] rounded-xl animate-pulse" />
+              <div className="h-24 bg-white border border-[#E2E5EC] rounded-xl animate-pulse" />
             </div>
           ) : messages.length === 0 ? (
             <div className="py-10 sm:py-16 space-y-8">
-              <div className="space-y-2 max-w-xl">
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+              <div className="space-y-2.5 max-w-xl">
+                <h2 className="text-2xl font-bold tracking-tight text-slate-900 text-balance">
                   Start a conversation
                 </h2>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Responses are configured for <span className="font-medium text-slate-900">{language}</span> using <span className="font-medium text-slate-900">{provider}</span>. Every message is logged with its UTC timestamp to your history record.
+                  Responses are configured for{' '}
+                  <span className="font-medium text-slate-900">{language}</span> using{' '}
+                  <span className="font-medium text-slate-900">{provider}</span>. Every message is logged with its UTC timestamp to your history record.
                 </p>
               </div>
 
@@ -84,15 +95,19 @@ export function ChatView({
                     type="button"
                     disabled={isSending}
                     onClick={() => void onSendMessage(prompt)}
-                    className="text-left p-4 bg-white border border-zinc-200 rounded-xl text-sm text-slate-800 hover:border-zinc-300 hover:bg-zinc-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    className="group text-left p-4 bg-white border border-[#E2E5EC] rounded-xl text-sm text-slate-800 hover:border-[#C7CEDB] hover:bg-[#FAFBFD] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors flex items-start justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
                   >
-                    {prompt}
+                    <span className="leading-snug">{prompt}</span>
+                    <ArrowUpRight
+                      className="w-4 h-4 text-slate-400 group-hover:text-[#1E3A5F] shrink-0 mt-0.5 transition-colors"
+                      aria-hidden="true"
+                    />
                   </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="space-y-5" role="log" aria-label="Chat messages">
+            <div className="space-y-6" role="log" aria-label="Chat messages">
               {messages.map((msg, idx) => {
                 const isUser = msg.role === 'user';
                 const ts = displayTime(msg.created_at);
@@ -111,15 +126,15 @@ export function ChatView({
                       <span>{msg.language}</span>
                     </div>
 
-                    <div
-                      className={`max-w-[88%] sm:max-w-[78%] rounded-xl px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words ${
-                        isUser
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-white border border-zinc-200 text-slate-900'
-                      }`}
-                    >
-                      {msg.content}
-                    </div>
+                    {isUser ? (
+                      <div className="max-w-[88%] sm:max-w-[76%] rounded-xl px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words bg-[#1E3A5F] text-white shadow-[0_1px_2px_rgba(15,23,42,0.08)]">
+                        {msg.content}
+                      </div>
+                    ) : (
+                      <div className="w-full max-w-[94%] sm:max-w-[86%] rounded-xl px-5 py-4 bg-white border border-[#E2E5EC] shadow-[0_1px_2px_rgba(15,23,42,0.04)] break-words">
+                        <MarkdownMessage content={msg.content} />
+                      </div>
+                    )}
                   </article>
                 );
               })}
@@ -129,7 +144,7 @@ export function ChatView({
                   <div className="text-xs text-slate-500 mb-1.5 px-1">
                     {provider} · Generating reply in {language}…
                   </div>
-                  <div className="bg-white border border-zinc-200 rounded-xl px-4 py-3 text-sm text-slate-500">
+                  <div className="bg-white border border-[#E2E5EC] rounded-xl px-5 py-3.5 text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                     Thinking…
                   </div>
                 </div>
@@ -161,33 +176,39 @@ export function ChatView({
         </div>
       </div>
 
-      <div className="border-t border-zinc-200 bg-white px-4 sm:px-8 py-3.5 shrink-0">
-        <form onSubmit={handleSubmit} className="max-w-3xl mx-auto flex items-end gap-3">
-          <div className="flex-1">
-            <label htmlFor="chat-composer" className="sr-only">
-              Say something
-            </label>
-            <textarea
-              id="chat-composer"
-              rows={1}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Say something..."
-              disabled={isSending}
-              className="w-full resize-none px-3.5 py-2.5 text-sm bg-zinc-50 border border-zinc-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 disabled:opacity-60"
-            />
-          </div>
+      <div className="border-t border-[#E2E5EC] bg-white px-4 sm:px-8 py-3.5 shrink-0">
+        <form onSubmit={handleSubmit} className="max-w-3xl mx-auto space-y-1.5">
+          <div className="flex items-end gap-2.5 bg-[#FAFBFD] border border-[#D5D9E2] rounded-xl p-2 focus-within:bg-white focus-within:border-[#1E3A5F] focus-within:ring-2 focus-within:ring-[#1E3A5F]/15 transition-colors">
+            <div className="flex-1 min-w-0">
+              <label htmlFor="chat-composer" className="sr-only">
+                Say something
+              </label>
+              <textarea
+                ref={textareaRef}
+                id="chat-composer"
+                rows={1}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Say something..."
+                disabled={isSending}
+                className="w-full resize-none px-2 py-1.5 text-sm bg-transparent text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:opacity-60 leading-relaxed"
+              />
+            </div>
 
-          <button
-            type="submit"
-            disabled={!draft.trim() || isSending}
-            aria-label="Send message"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-          >
-            <Send className="w-4 h-4" aria-hidden="true" />
-            <span>Send</span>
-          </button>
+            <button
+              type="submit"
+              disabled={!draft.trim() || isSending}
+              aria-label="Send message"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#1E3A5F] rounded-lg hover:bg-[#172E4D] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-1"
+            >
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Send</span>
+            </button>
+          </div>
+          <p className="hidden sm:block text-[11px] text-slate-400 px-1">
+            Press Enter to send · Shift+Enter for a new line
+          </p>
         </form>
       </div>
     </div>

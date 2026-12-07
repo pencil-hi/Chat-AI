@@ -294,7 +294,7 @@ export default function App() {
 
   if (isRestoringSession && !userEmail) {
     return (
-      <main className="min-h-screen bg-[#FAFAFA] text-slate-900 flex items-center justify-center p-6">
+      <main className="min-h-screen bg-[#F5F6F8] text-slate-900 flex items-center justify-center p-6">
         <p className="text-sm text-slate-600">Loading your MyChat workspace…</p>
       </main>
     );
@@ -331,7 +331,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-slate-900 flex">
+    <div className="min-h-screen bg-[#F5F6F8] text-slate-900 flex">
       <Sidebar
         email={userEmail}
         provider={provider}
@@ -355,13 +355,13 @@ export default function App() {
       />
 
       <div className="flex-1 flex flex-col min-w-0 h-screen">
-        <header className="h-14 bg-white border-b border-zinc-200 px-4 sm:px-8 flex items-center justify-between gap-4 shrink-0">
+        <header className="h-14 bg-white border-b border-[#E2E5EC] px-4 sm:px-8 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -387,13 +387,13 @@ export default function App() {
                           setIsRenamingHeader(false);
                         }
                       }}
-                      className="flex-1 min-w-0 px-2.5 py-1 text-sm bg-white border border-zinc-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                      className="flex-1 min-w-0 px-2.5 py-1 text-sm bg-[#FAFBFD] border border-[#D5D9E2] rounded-md text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
                     />
                     <button
                       type="submit"
                       disabled={isSavingHeaderRename || !headerTitleDraft.trim()}
                       aria-label="Save active chat name"
-                      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md disabled:opacity-50 shrink-0"
+                      className="p-1.5 text-[#1E3A5F] hover:bg-[#F0F2F5] rounded-md disabled:opacity-50 shrink-0"
                     >
                       <Check className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -402,7 +402,7 @@ export default function App() {
                       disabled={isSavingHeaderRename}
                       onClick={() => setIsRenamingHeader(false)}
                       aria-label="Cancel renaming active chat"
-                      className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-zinc-100 rounded-md shrink-0"
+                      className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-[#F0F2F5] rounded-md shrink-0"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -417,7 +417,7 @@ export default function App() {
                       onClick={startHeaderRename}
                       aria-label="Rename active chat"
                       title="Rename active chat"
-                      className="p-1 text-slate-400 hover:text-slate-800 hover:bg-zinc-100 rounded-md transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      className="p-1 text-slate-400 hover:text-[#1E3A5F] hover:bg-[#F0F2F5] rounded-md transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
                     >
                       <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -448,7 +448,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleNewChat}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white border border-zinc-300 rounded-lg hover:bg-zinc-50 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white border border-[#D5D9E2] rounded-lg hover:bg-[#FAFBFD] transition-colors whitespace-nowrap shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             <span>New chat</span>
