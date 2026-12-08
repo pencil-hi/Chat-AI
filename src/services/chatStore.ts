@@ -36,7 +36,13 @@ export async function ensureUserProfile(user: User): Promise<{ language: string 
         : 'English';
       return { language: lang };
     }
-    const email = (user.email || '').trim().toLowerCase();
+    const email = (
+      user.email ||
+      user.providerData.find((p) => p.email)?.email ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
     await setDoc(ref, {
       uid: user.uid,
       email,

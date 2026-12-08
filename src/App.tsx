@@ -3,9 +3,9 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import { Check, Menu, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { HistoryView } from './components/HistoryView';
-import { LoginScreen } from './components/LoginScreen';
+import { LoginScreen, type AuthProviderKind } from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
-import { auth, googleProvider } from './firebase';
+import { appleProvider, auth, googleProvider, microsoftProvider } from './firebase';
 import {
   ensureUserProfile,
   loadAllUserHistory,
@@ -43,10 +43,9 @@ export default function App() {
   const [historyRows, setHistoryRows] = useState<StoredMessageRow[]>([]);
 
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(false);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [loadingProvider, setLoadingProvider] = useState<AuthProviderKind | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
-  const [sendingMode, setSendingMode] = useState<'text' | 'image'>('text');
   const [isLoadingSession, setIsLoadingSession] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
@@ -81,8 +80,20 @@ export default function App() {
         return;
       }
 
-      if (!user.email || !user.emailVerified) {
-        setLoginError('A verified Google email address is required to save chats securely.');
+      const resolvedEmail = (
+        user.email ||
+        user.providerData.find((p) => p.email)?.email ||
+        ''
+      ).trim();
+      const isTrustedOAuth = user.providerData.some(
+        (p) =>
+          p.providerId === 'google.com' ||
+          p.providerId === 'microsoft.com' ||
+          p.providerId === 'apple.com'
+      );
+
+      if (!resolvedEmail || (!user.emailVerified && !isTrustedOAuth)) {
+        setLoginError('A verified email address is required to save chats securely.');
         await signOut(auth).catch(() => {});
         setFirebaseUser(null);
         setAuthReady(true);
@@ -95,7 +106,7 @@ export default function App() {
       try {
         const profile = await ensureUserProfile(user);
         let currentSessions = await loadUserSessions(user.uid);
-        const migrated = await migrateLegacySqliteChats(user.uid, user.email, currentSessions);
+        const migrated = await migrateLegacySqliteChats(user.uid, resolvedEmail, currentSessions);
         if (migrated.imported) {
           currentSessions = await loadUserSessions(user.uid);
           if (migrated.language && migrated.language in LANGUAGES && profile.language === 'English') {
@@ -118,30 +129,49 @@ export default function App() {
     return unsubscribe;
   }, []);
 
-  const handleGoogleLogin = async () => {
-    setIsLoggingIn(true);
+  const handleProviderLogin = async (kind: AuthProviderKind) => {
+    setLoadingProvider(kind);
     setLoginError(null);
+    const selectedProvider =
+      kind === 'microsoft'
+        ? microsoftProvider
+        : kind === 'apple'
+          ? appleProvider
+          : googleProvider;
+    const label =
+      kind === 'microsoft' ? 'Microsoft' : kind === 'apple' ? 'Apple' : 'Google';
+
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithPopup(auth, selectedProvider);
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setLoginError(null);
       } else if (code === 'auth/popup-blocked') {
         setLoginError('Pop-up was blocked by your browser. Please allow pop-ups and try again.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setLoginError(
+          `${label} sign-in is not enabled in Firebase Authentication yet. Enable it under Authentication > Sign-in method in the Firebase console.`
+        );
+      } else if (code === 'auth/account-exists-with-different-credential') {
+        setLoginError(
+          'An account with this email already exists using a different sign-in provider. Please sign in with the provider you used previously.'
+        );
       } else {
-        setLoginError('Google sign-in failed. Please try again.');
+        setLoginError(`${label} sign-in failed. Please try again.`);
       }
     } finally {
-      setIsLoggingIn(false);
+      setLoadingProvider(null);
     }
   };
 
   const fetchAllHistory = useCallback(async (user: User) => {
     setIsLoadingHistory(true);
     setHistoryError(null);
+    const resolvedEmail =
+      user.email || user.providerData.find((p) => p.email)?.email || '';
     try {
-      const rows = await loadAllUserHistory(user.uid, user.email || '');
+      const rows = await loadAllUserHistory(user.uid, resolvedEmail);
       setHistoryRows(rows);
     } catch {
       setHistoryError('Unable to load full history right now.');
@@ -269,28 +299,6 @@ export default function App() {
     };
   };
 
-  const requestImageGeneration = async (
-    prompt: string
-  ): Promise<{ imageUrl: string; aiUsed: string }> => {
-    const res = await fetch('/api/chat/image', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prompt,
-        provider,
-        language,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Unable to create a picture right now — please try again.');
-    }
-    return {
-      imageUrl: String(data.imageUrl || ''),
-      aiUsed: String(data.aiUsed || provider),
-    };
-  };
-
   const handleSendMessage = async (content: string) => {
     if (!firebaseUser) return;
     const userTimestamp = nowUtc();
@@ -305,7 +313,6 @@ export default function App() {
     };
     const priorHistory = messages.map((m) => ({ role: m.role, content: m.content }));
     setMessages((prev) => [...prev, optimisticMsg]);
-    setSendingMode('text');
     setIsSending(true);
     setChatError(null);
 
@@ -359,82 +366,12 @@ export default function App() {
     }
   };
 
-  const handleMakePicture = async (prompt: string) => {
-    if (!firebaseUser) return;
-    const userContent = `Make a picture: ${prompt}`;
-    const userTimestamp = nowUtc();
-    const userSeq = Date.now() * 1000;
-    const optimisticMsg: ChatMessage = {
-      ai_used: provider,
-      language,
-      role: 'user',
-      content: userContent,
-      created_at: userTimestamp,
-      seq: userSeq,
-    };
-    setMessages((prev) => [...prev, optimisticMsg]);
-    setSendingMode('image');
-    setIsSending(true);
-    setChatError(null);
-
-    let sessionAfterUser: SessionSummary | null =
-      sessions.find((s) => s.session_id === activeSessionId) || null;
-
-    try {
-      const userSave = await saveSessionMessage({
-        uid: firebaseUser.uid,
-        sessionId: activeSessionId,
-        existingSession: sessionAfterUser,
-        role: 'user',
-        aiUsed: provider,
-        language,
-        content: userContent,
-        createdAtIso: userTimestamp,
-        seq: userSeq,
-      });
-      sessionAfterUser = userSave.updatedSession;
-      upsertSessionInList(sessionAfterUser);
-      setMessages((prev) => [...prev.slice(0, -1), userSave.savedMessage]);
-
-      const { imageUrl, aiUsed } = await requestImageGeneration(prompt);
-      const safeAlt = prompt.replace(/[\[\]\r\n]/g, ' ').trim().slice(0, 140) || 'Generated picture';
-      const assistantContent = `Here is your picture:\n\n![${safeAlt}](${imageUrl})`;
-
-      const assistantTimestamp = nowUtc();
-      const assistantSeq = Math.max(Date.now() * 1000, userSeq + 1);
-      const assistantSave = await saveSessionMessage({
-        uid: firebaseUser.uid,
-        sessionId: activeSessionId,
-        existingSession: sessionAfterUser,
-        role: 'assistant',
-        aiUsed,
-        language,
-        content: assistantContent,
-        createdAtIso: assistantTimestamp,
-        seq: assistantSeq,
-      });
-      upsertSessionInList(assistantSave.updatedSession);
-      setMessages((prev) => [...prev, assistantSave.savedMessage]);
-    } catch (err) {
-      setChatError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to create a picture right now. Please try again.'
-      );
-    } finally {
-      setIsSending(false);
-      setSendingMode('text');
-    }
-  };
-
   const handleRetryLast = async () => {
     if (!firebaseUser || isSending || messages.length === 0) return;
     const lastMessage = messages[messages.length - 1];
     if (lastMessage.role !== 'user') return;
 
     const alreadySaved = Boolean(lastMessage.id);
-    const isImagePrompt = lastMessage.content.startsWith('Make a picture: ');
-    setSendingMode(isImagePrompt ? 'image' : 'text');
     setIsSending(true);
     setChatError(null);
 
@@ -460,21 +397,8 @@ export default function App() {
         setMessages((prev) => [...prev.slice(0, -1), userSave.savedMessage]);
       }
 
-      let reply: string;
-      let aiUsed: string;
-      if (isImagePrompt) {
-        const imagePrompt = lastMessage.content.slice('Make a picture: '.length).trim();
-        const result = await requestImageGeneration(imagePrompt);
-        const safeAlt = imagePrompt.replace(/[\[\]\r\n]/g, ' ').trim().slice(0, 140) || 'Generated picture';
-        reply = `Here is your picture:\n\n![${safeAlt}](${result.imageUrl})`;
-        aiUsed = result.aiUsed;
-      } else {
-        const historyTurns = messages.map((m) => ({ role: m.role, content: m.content }));
-        const result = await requestModelCompletion(historyTurns);
-        reply = result.reply;
-        aiUsed = result.aiUsed;
-      }
-
+      const historyTurns = messages.map((m) => ({ role: m.role, content: m.content }));
+      const { reply, aiUsed } = await requestModelCompletion(historyTurns);
       const assistantTimestamp = nowUtc();
       const assistantSeq = Math.max(Date.now() * 1000, lastSeq + 1);
       const assistantSave = await saveSessionMessage({
@@ -496,7 +420,6 @@ export default function App() {
       );
     } finally {
       setIsSending(false);
-      setSendingMode('text');
     }
   };
 
@@ -518,17 +441,22 @@ export default function App() {
     );
   }
 
-  if (!firebaseUser || !firebaseUser.email) {
+  const resolvedUserEmail =
+    firebaseUser?.email ||
+    firebaseUser?.providerData.find((p) => p.email)?.email ||
+    '';
+
+  if (!firebaseUser || !resolvedUserEmail) {
     return (
       <LoginScreen
-        onGoogleLogin={handleGoogleLogin}
-        isLoading={isLoggingIn}
+        onProviderLogin={handleProviderLogin}
+        loadingProvider={loadingProvider}
         serverError={loginError}
       />
     );
   }
 
-  const userEmail = firebaseUser.email;
+  const userEmail = resolvedUserEmail;
   const activeSession = sessions.find((s) => s.session_id === activeSessionId);
   const activeChatTitle = activeSession?.preview || 'New conversation';
 
@@ -725,11 +653,9 @@ export default function App() {
             language={language}
             provider={provider}
             isSending={isSending}
-            sendingMode={sendingMode}
             isLoadingSession={isLoadingSession}
             error={chatError}
             onSendMessage={handleSendMessage}
-            onMakePicture={handleMakePicture}
             onRetryLast={handleRetryLast}
           />
         ) : (

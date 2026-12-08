@@ -1,12 +1,20 @@
 import { ArrowRight, Globe, MessageSquareText, Table2 } from 'lucide-react';
 
+export type AuthProviderKind = 'google' | 'microsoft' | 'apple';
+
 interface LoginScreenProps {
-  onGoogleLogin: () => Promise<void>;
-  isLoading: boolean;
+  onProviderLogin: (provider: AuthProviderKind) => Promise<void>;
+  loadingProvider: AuthProviderKind | null;
   serverError: string | null;
 }
 
-export function LoginScreen({ onGoogleLogin, isLoading, serverError }: LoginScreenProps) {
+export function LoginScreen({
+  onProviderLogin,
+  loadingProvider,
+  serverError,
+}: LoginScreenProps) {
+  const isBusy = loadingProvider !== null;
+
   return (
     <main className="min-h-screen bg-[#F5F6F8] text-slate-900 flex flex-col justify-center px-4 py-12 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
@@ -19,7 +27,7 @@ export function LoginScreen({ onGoogleLogin, isLoading, serverError }: LoginScre
               A multilingual AI chat desk with persistent cloud history.
             </h1>
             <p className="text-base text-slate-600 leading-relaxed max-w-prose">
-              Sign in with Google to keep your preferred response language, save every conversation across app updates and devices, and review every question and answer in one searchable ledger.
+              Sign in with Google, Microsoft, or Apple to keep your preferred response language, save every conversation across app updates and devices, and review every question and answer in one searchable ledger.
             </p>
           </div>
 
@@ -67,15 +75,15 @@ export function LoginScreen({ onGoogleLogin, isLoading, serverError }: LoginScre
             <div className="mb-6">
               <h2 className="text-xl font-semibold text-slate-900">Sign in to MyChat</h2>
               <p className="text-sm text-slate-600 mt-1">
-                Sign in with your Google account to access your saved chats, preferences, and conversation history.
+                Choose your account provider to access your saved chats, preferences, and conversation history.
               </p>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               <button
                 type="button"
-                onClick={() => void onGoogleLogin()}
-                disabled={isLoading}
+                onClick={() => void onProviderLogin('google')}
+                disabled={isBusy}
                 className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-white bg-[#1E3A5F] rounded-lg hover:bg-[#172E4D] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -84,7 +92,39 @@ export function LoginScreen({ onGoogleLogin, isLoading, serverError }: LoginScre
                     d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
                   />
                 </svg>
-                <span>{isLoading ? 'Signing in...' : 'Continue with Google'}</span>
+                <span>{loadingProvider === 'google' ? 'Signing in...' : 'Continue with Google'}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void onProviderLogin('microsoft')}
+                disabled={isBusy}
+                className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-900 bg-white border border-[#D5D9E2] rounded-lg hover:bg-[#FAFBFD] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="2" y="2" width="9.2" height="9.2" fill="#F25022" />
+                  <rect x="12.8" y="2" width="9.2" height="9.2" fill="#7FBA00" />
+                  <rect x="2" y="12.8" width="9.2" height="9.2" fill="#00A4EF" />
+                  <rect x="12.8" y="12.8" width="9.2" height="9.2" fill="#FFB900" />
+                </svg>
+                <span>{loadingProvider === 'microsoft' ? 'Signing in...' : 'Continue with Microsoft'}</span>
+                <ArrowRight className="w-4 h-4 text-slate-500" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void onProviderLogin('apple')}
+                disabled={isBusy}
+                className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-white bg-[#111827] rounded-lg hover:bg-[#1F2937] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08c-.744.9-1.99 1.57-2.987 1.57c-.12 0-.23-.02-.3-.03c-.01-.06-.04-.22-.04-.39c0-1.15.572-2.27 1.206-2.98c.804-.94 2.142-1.64 3.248-1.68c.03.13.05.28.05.43Zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12c-.945 1.34-1.94 2.71-3.43 2.71c-1.517 0-1.9-.88-3.63-.88c-1.698 0-2.302.91-3.67.91c-1.377 0-2.332-1.26-3.428-2.8c-1.287-1.82-2.323-4.63-2.323-7.28c0-4.28 2.797-6.55 5.552-6.55c1.448 0 2.675.95 3.6.95c.865 0 2.222-1.01 3.902-1.01c.613 0 2.886.06 4.374 2.19c-.13.09-2.383 1.37-2.383 4.19c0 3.26 2.854 4.42 2.955 4.45Z"
+                  />
+                </svg>
+                <span>{loadingProvider === 'apple' ? 'Signing in...' : 'Continue with Apple'}</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
 
@@ -94,8 +134,8 @@ export function LoginScreen({ onGoogleLogin, isLoading, serverError }: LoginScre
                 </p>
               )}
 
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Each person&apos;s workspace is private to their Google account and persists across app updates.
+              <p className="text-xs text-slate-500 leading-relaxed pt-1">
+                Each person&apos;s workspace is private to their account and persists across app updates.
               </p>
             </div>
           </div>

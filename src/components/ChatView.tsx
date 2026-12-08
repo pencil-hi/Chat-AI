@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ImagePlus, RefreshCw, Send } from 'lucide-react';
+import { ArrowUpRight, RefreshCw, Send } from 'lucide-react';
 import { displayTime } from '../shared/formatters';
 import { MarkdownMessage } from './MarkdownMessage';
 import type { ChatMessage, ProviderName } from '../types';
@@ -9,11 +9,9 @@ interface ChatViewProps {
   language: string;
   provider: ProviderName;
   isSending: boolean;
-  sendingMode?: 'text' | 'image';
   isLoadingSession: boolean;
   error: string | null;
   onSendMessage: (content: string) => Promise<void>;
-  onMakePicture: (prompt: string) => Promise<void>;
   onRetryLast: () => Promise<void>;
 }
 
@@ -29,11 +27,9 @@ export function ChatView({
   language,
   provider,
   isSending,
-  sendingMode = 'text',
   isLoadingSession,
   error,
   onSendMessage,
-  onMakePicture,
   onRetryLast,
 }: ChatViewProps) {
   const [draft, setDraft] = useState('');
@@ -56,13 +52,6 @@ export function ChatView({
     if (!trimmed || isSending) return;
     setDraft('');
     await onSendMessage(trimmed);
-  };
-
-  const submitPicture = async () => {
-    const trimmed = draft.trim();
-    if (!trimmed || isSending) return;
-    setDraft('');
-    await onMakePicture(trimmed);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -153,12 +142,10 @@ export function ChatView({
               {isSending && (
                 <div className="flex flex-col items-start" aria-live="polite">
                   <div className="text-xs text-slate-500 mb-1.5 px-1">
-                    {sendingMode === 'image'
-                      ? `${provider} · Creating picture…`
-                      : `${provider} · Generating reply in ${language}…`}
+                    {provider} · Generating reply in {language}…
                   </div>
                   <div className="bg-white border border-[#E2E5EC] rounded-xl px-5 py-3.5 text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                    {sendingMode === 'image' ? 'Creating picture…' : 'Thinking…'}
+                    Thinking…
                   </div>
                 </div>
               )}
@@ -219,21 +206,9 @@ export function ChatView({
               <span>Send</span>
             </button>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={() => void submitPicture()}
-              disabled={!draft.trim() || isSending}
-              aria-label={`Make a picture with ${provider}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] bg-[#F5F6F8] border border-[#D5D9E2] rounded-lg hover:bg-[#EAECEF] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
-            >
-              <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Make a picture</span>
-            </button>
-            <p className="hidden sm:block text-[11px] text-slate-400 px-1">
-              Press Enter to send · Shift+Enter for a new line
-            </p>
-          </div>
+          <p className="hidden sm:block text-[11px] text-slate-400 px-1">
+            Press Enter to send · Shift+Enter for a new line
+          </p>
         </form>
       </div>
     </div>

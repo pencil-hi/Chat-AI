@@ -7,6 +7,7 @@ interface AuthContext {
   uid: string;
   email: string;
   emailVerified: boolean;
+  signInProvider?: string;
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9_\-]+$/;
@@ -20,13 +21,22 @@ function hasExactKeys(data: Record<string, unknown>, required: string[]): boolea
   return required.every((k) => keys.includes(k)) && keys.every((k) => required.includes(k));
 }
 
+function isTrustedAuth(auth: AuthContext | null): auth is AuthContext {
+  if (!auth) return false;
+  return (
+    auth.emailVerified ||
+    auth.signInProvider === 'microsoft.com' ||
+    auth.signInProvider === 'apple.com'
+  );
+}
+
 function canCreateUserProfile(
   auth: AuthContext | null,
   userId: string,
   data: Record<string, unknown>,
   serverTimeMs: number
 ): boolean {
-  if (!auth || !auth.emailVerified || auth.uid !== userId || !isValidId(userId)) return false;
+  if (!isTrustedAuth(auth) || auth.uid !== userId || !isValidId(userId)) return false;
   if (!hasExactKeys(data, ['uid', 'email', 'displayName', 'language', 'createdAt', 'updatedAt'])) {
     return false;
   }
@@ -55,7 +65,7 @@ function canCreateSession(
   serverTimeMs: number,
   userExistsAfter: boolean
 ): boolean {
-  if (!auth || !auth.emailVerified || auth.uid !== userId || !isValidId(userId) || !isValidId(sessionId)) {
+  if (!isTrustedAuth(auth) || auth.uid !== userId || !isValidId(userId) || !isValidId(sessionId)) {
     return false;
   }
   if (!userExistsAfter) return false;
@@ -109,7 +119,7 @@ function canCreateMessage(
   serverTimeMs: number,
   parentSessionOwnerAfter: string | null
 ): boolean {
-  if (!auth || !auth.emailVerified || auth.uid !== userId || !isValidId(userId) || !isValidId(messageId)) {
+  if (!isTrustedAuth(auth) || auth.uid !== userId || !isValidId(userId) || !isValidId(messageId)) {
     return false;
   }
   if (
@@ -177,6 +187,24 @@ test('Dirty Dozen security payloads are rejected while valid owner payloads succ
       {
         uid: alice.uid,
         email: alice.email,
+        displayName: 'Alice',
+        language: 'English',
+        createdAt: now,
+        updatedAt: now,
+      },
+      now
+    ),
+    true
+  );
+
+  // Microsoft OAuth sign-in succeeds even when token email_verified is false
+  assert.equal(
+    canCreateUserProfile(
+      { uid: 'ms_uid_1', email: 'alice@outlook.com', emailVerified: false, signInProvider: 'microsoft.com' },
+      'ms_uid_1',
+      {
+        uid: 'ms_uid_1',
+        email: 'alice@outlook.com',
         displayName: 'Alice',
         language: 'English',
         createdAt: now,

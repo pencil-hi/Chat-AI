@@ -1,7 +1,7 @@
 # Firestore Security Specification (`MyChat`)
 
 ## 1. Data Invariants
-1. **Default Deny & Verified Identity**: All Firestore access is denied by default (`match /{document=**}`). Every allowed read or write requires an authenticated user with `request.auth.token.email_verified == true`.
+1. **Default Deny & Verified Identity**: All Firestore access is denied by default (`match /{document=**}`). Every allowed read or write requires an authenticated user with `request.auth.token.email_verified == true` or a trusted Microsoft/Apple OAuth provider (`request.auth.token.firebase.sign_in_provider in ['microsoft.com', 'apple.com']`).
 2. **Owner-Only PII Isolation**: User profiles (`/users/{userId}` containing `email`) are strictly readable and writable only by `request.auth.uid == userId`. Collection listing on `/users` is disabled (`allow list: if false`).
 3. **Master Gate & Atomicity**:
    - A `ChatSession` (`/users/{userId}/sessions/{sessionId}`) can only be created if `/users/{userId}` exists and `ownerUid == request.auth.uid == userId`.
