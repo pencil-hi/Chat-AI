@@ -1,11 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { Check, Menu, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { HistoryView } from './components/HistoryView';
-import { LoginScreen, type AuthProviderKind } from './components/LoginScreen';
+import {
+  LoginScreen,
+  type AuthProviderKind,
+  type EmailAuthMode,
+} from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
-import { appleProvider, auth, googleProvider, microsoftProvider } from './firebase';
+import { appleProvider, auth, googleProvider } from './firebase';
 import {
   ensureUserProfile,
   loadAllUserHistory,
@@ -45,6 +58,7 @@ export default function App() {
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(false);
   const [loadingProvider, setLoadingProvider] = useState<AuthProviderKind | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [isLoadingSession, setIsLoadingSession] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -85,15 +99,20 @@ export default function App() {
         user.providerData.find((p) => p.email)?.email ||
         ''
       ).trim();
-      const isTrustedOAuth = user.providerData.some(
-        (p) =>
-          p.providerId === 'google.com' ||
-          p.providerId === 'microsoft.com' ||
-          p.providerId === 'apple.com'
-      );
+      const isAppleOAuth = user.providerData.some((p) => p.providerId === 'apple.com');
 
-      if (!resolvedEmail || (!user.emailVerified && !isTrustedOAuth)) {
-        setLoginError('A verified email address is required to save chats securely.');
+      if (!resolvedEmail || (!user.emailVerified && !isAppleOAuth)) {
+        await sendEmailVerification(user).catch(() => {});
+        setLoginNotice(
+          resolvedEmail
+            ? `Verification link sent to ${resolvedEmail}. Please verify your email in your inbox, then sign in.`
+            : null
+        );
+        setLoginError(
+          resolvedEmail
+            ? null
+            : 'A verified email address is required to save chats securely.'
+        );
         await signOut(auth).catch(() => {});
         setFirebaseUser(null);
         setAuthReady(true);
@@ -103,6 +122,7 @@ export default function App() {
       setFirebaseUser(user);
       setIsLoadingWorkspace(true);
       setLoginError(null);
+      setLoginNotice(null);
       try {
         const profile = await ensureUserProfile(user);
         let currentSessions = await loadUserSessions(user.uid);
@@ -129,17 +149,12 @@ export default function App() {
     return unsubscribe;
   }, []);
 
-  const handleProviderLogin = async (kind: AuthProviderKind) => {
+  const handleProviderLogin = async (kind: 'google' | 'apple') => {
     setLoadingProvider(kind);
     setLoginError(null);
-    const selectedProvider =
-      kind === 'microsoft'
-        ? microsoftProvider
-        : kind === 'apple'
-          ? appleProvider
-          : googleProvider;
-    const label =
-      kind === 'microsoft' ? 'Microsoft' : kind === 'apple' ? 'Apple' : 'Google';
+    setLoginNotice(null);
+    const selectedProvider = kind === 'apple' ? appleProvider : googleProvider;
+    const label = kind === 'apple' ? 'Apple' : 'Google';
 
     try {
       await signInWithPopup(auth, selectedProvider);
@@ -159,6 +174,77 @@ export default function App() {
         );
       } else {
         setLoginError(`${label} sign-in failed. Please try again.`);
+      }
+    } finally {
+      setLoadingProvider(null);
+    }
+  };
+
+  const handleEmailAuth = async (mode: EmailAuthMode, email: string, password: string) => {
+    setLoadingProvider('email');
+    setLoginError(null);
+    setLoginNotice(null);
+    try {
+      if (mode === 'signup') {
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        await sendEmailVerification(cred.user).catch(() => {});
+        await signOut(auth).catch(() => {});
+        setLoginNotice(
+          `Account created! We sent a verification link to ${email}. Click the link in your inbox, then sign in.`
+        );
+      } else {
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        if (!cred.user.emailVerified) {
+          await sendEmailVerification(cred.user).catch(() => {});
+          await signOut(auth).catch(() => {});
+          setLoginNotice(
+            `Please verify your email first. We sent a fresh verification link to ${email}.`
+          );
+        }
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed') {
+        setLoginError(
+          'Email/Password sign-in is not enabled in Firebase Authentication yet. Enable Email/Password under Authentication > Sign-in method in the Firebase console.'
+        );
+      } else if (code === 'auth/email-already-in-use') {
+        setLoginError('An account with this email already exists. Switch to Sign in instead.');
+      } else if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        setLoginError('Incorrect email or password. Please check your details and try again.');
+      } else if (code === 'auth/weak-password') {
+        setLoginError('Password must be at least 6 characters.');
+      } else if (code === 'auth/too-many-requests') {
+        setLoginError('Too many sign-in attempts. Please wait a moment and try again.');
+      } else if (code === 'auth/invalid-email') {
+        setLoginError('Please enter a valid email address.');
+      } else {
+        setLoginError('Email sign-in failed. Please try again.');
+      }
+    } finally {
+      setLoadingProvider(null);
+    }
+  };
+
+  const handlePasswordReset = async (email: string) => {
+    setLoadingProvider('email');
+    setLoginError(null);
+    setLoginNotice(null);
+    try {
+      await sendPasswordResetEmail(auth, email);
+      setLoginNotice(`Password reset link sent to ${email}. Check your inbox.`);
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed') {
+        setLoginError(
+          'Email/Password sign-in is not enabled in Firebase Authentication yet. Enable Email/Password under Authentication > Sign-in method in the Firebase console.'
+        );
+      } else {
+        setLoginError('Unable to send password reset email. Check the address and try again.');
       }
     } finally {
       setLoadingProvider(null);
@@ -450,8 +536,11 @@ export default function App() {
     return (
       <LoginScreen
         onProviderLogin={handleProviderLogin}
+        onEmailAuth={handleEmailAuth}
+        onPasswordReset={handlePasswordReset}
         loadingProvider={loadingProvider}
         serverError={loginError}
+        serverNotice={loginNotice}
       />
     );
   }

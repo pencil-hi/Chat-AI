@@ -23,11 +23,7 @@ function hasExactKeys(data: Record<string, unknown>, required: string[]): boolea
 
 function isTrustedAuth(auth: AuthContext | null): auth is AuthContext {
   if (!auth) return false;
-  return (
-    auth.emailVerified ||
-    auth.signInProvider === 'microsoft.com' ||
-    auth.signInProvider === 'apple.com'
-  );
+  return auth.emailVerified || auth.signInProvider === 'apple.com';
 }
 
 function canCreateUserProfile(
@@ -197,14 +193,14 @@ test('Dirty Dozen security payloads are rejected while valid owner payloads succ
     true
   );
 
-  // Microsoft OAuth sign-in succeeds even when token email_verified is false
+  // Apple OAuth sign-in succeeds cleanly
   assert.equal(
     canCreateUserProfile(
-      { uid: 'ms_uid_1', email: 'alice@outlook.com', emailVerified: false, signInProvider: 'microsoft.com' },
-      'ms_uid_1',
+      { uid: 'apple_uid_1', email: 'alice@icloud.com', emailVerified: false, signInProvider: 'apple.com' },
+      'apple_uid_1',
       {
-        uid: 'ms_uid_1',
-        email: 'alice@outlook.com',
+        uid: 'apple_uid_1',
+        email: 'alice@icloud.com',
         displayName: 'Alice',
         language: 'English',
         createdAt: now,

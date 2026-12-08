@@ -1,19 +1,59 @@
-import { ArrowRight, Globe, MessageSquareText, Table2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, Globe, Mail, MessageSquareText, Table2 } from 'lucide-react';
+import { validateEmail } from '../shared/formatters';
 
-export type AuthProviderKind = 'google' | 'microsoft' | 'apple';
+export type AuthProviderKind = 'google' | 'apple' | 'email';
+export type EmailAuthMode = 'signin' | 'signup';
 
 interface LoginScreenProps {
-  onProviderLogin: (provider: AuthProviderKind) => Promise<void>;
+  onProviderLogin: (provider: 'google' | 'apple') => Promise<void>;
+  onEmailAuth: (mode: EmailAuthMode, email: string, password: string) => Promise<void>;
+  onPasswordReset: (email: string) => Promise<void>;
   loadingProvider: AuthProviderKind | null;
   serverError: string | null;
+  serverNotice: string | null;
 }
 
 export function LoginScreen({
   onProviderLogin,
+  onEmailAuth,
+  onPasswordReset,
   loadingProvider,
   serverError,
+  serverNotice,
 }: LoginScreenProps) {
+  const [emailMode, setEmailMode] = useState<EmailAuthMode>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
   const isBusy = loadingProvider !== null;
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const check = validateEmail(email);
+    if (!check.valid) {
+      setValidationError(check.error || 'Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setValidationError('Password must be at least 6 characters.');
+      return;
+    }
+    setValidationError(null);
+    await onEmailAuth(emailMode, check.normalized, password);
+  };
+
+  const handleResetClick = async () => {
+    const check = validateEmail(email);
+    if (!check.valid) {
+      setValidationError('Enter your email address above first so we know where to send the reset link.');
+      return;
+    }
+    setValidationError(null);
+    await onPasswordReset(check.normalized);
+  };
+
+  const displayedError = validationError || serverError;
 
   return (
     <main className="min-h-screen bg-[#F5F6F8] text-slate-900 flex flex-col justify-center px-4 py-12 sm:px-6 lg:px-8">
@@ -27,7 +67,7 @@ export function LoginScreen({
               A multilingual AI chat desk with persistent cloud history.
             </h1>
             <p className="text-base text-slate-600 leading-relaxed max-w-prose">
-              Sign in with Google, Microsoft, or Apple to keep your preferred response language, save every conversation across app updates and devices, and review every question and answer in one searchable ledger.
+              Sign in with Google, Apple, or email to keep your preferred response language, save every conversation across app updates and devices, and review every question and answer in one searchable ledger.
             </p>
           </div>
 
@@ -72,10 +112,10 @@ export function LoginScreen({
 
         <section className="lg:col-span-6">
           <div className="bg-white border border-[#E2E5EC] rounded-xl p-6 sm:p-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
-            <div className="mb-6">
+            <div className="mb-5">
               <h2 className="text-xl font-semibold text-slate-900">Sign in to MyChat</h2>
               <p className="text-sm text-slate-600 mt-1">
-                Choose your account provider to access your saved chats, preferences, and conversation history.
+                Sign in with Google, Apple, or your email address to access your saved chats and preferences.
               </p>
             </div>
 
@@ -98,22 +138,6 @@ export function LoginScreen({
 
               <button
                 type="button"
-                onClick={() => void onProviderLogin('microsoft')}
-                disabled={isBusy}
-                className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-900 bg-white border border-[#D5D9E2] rounded-lg hover:bg-[#FAFBFD] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
-              >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="2" y="2" width="9.2" height="9.2" fill="#F25022" />
-                  <rect x="12.8" y="2" width="9.2" height="9.2" fill="#7FBA00" />
-                  <rect x="2" y="12.8" width="9.2" height="9.2" fill="#00A4EF" />
-                  <rect x="12.8" y="12.8" width="9.2" height="9.2" fill="#FFB900" />
-                </svg>
-                <span>{loadingProvider === 'microsoft' ? 'Signing in...' : 'Continue with Microsoft'}</span>
-                <ArrowRight className="w-4 h-4 text-slate-500" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
                 onClick={() => void onProviderLogin('apple')}
                 disabled={isBusy}
                 className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-white bg-[#111827] rounded-lg hover:bg-[#1F2937] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
@@ -128,9 +152,130 @@ export function LoginScreen({
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
 
-              {serverError && (
+              <div className="relative py-2">
+                <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                  <div className="w-full border-t border-[#E2E5EC]" />
+                </div>
+                <div className="relative flex justify-center">
+                  <span className="bg-white px-3 text-xs font-medium text-slate-400">
+                    or continue with email
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1 p-1 bg-[#F5F6F8] border border-[#E2E5EC] rounded-lg" role="tablist" aria-label="Email sign-in mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={emailMode === 'signin'}
+                  onClick={() => {
+                    setEmailMode('signin');
+                    setValidationError(null);
+                  }}
+                  className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
+                    emailMode === 'signin'
+                      ? 'bg-white text-slate-900 shadow-2xs border border-[#E2E5EC]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={emailMode === 'signup'}
+                  onClick={() => {
+                    setEmailMode('signup');
+                    setValidationError(null);
+                  }}
+                  className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
+                    emailMode === 'signup'
+                      ? 'bg-white text-slate-900 shadow-2xs border border-[#E2E5EC]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Create account
+                </button>
+              </div>
+
+              <form onSubmit={(e) => void handleEmailSubmit(e)} noValidate className="space-y-3">
+                <div>
+                  <label htmlFor="login-email" className="block text-xs font-medium text-slate-700 mb-1">
+                    Email address
+                  </label>
+                  <input
+                    id="login-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    disabled={isBusy}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (validationError) setValidationError(null);
+                    }}
+                    placeholder="you@example.com"
+                    className="w-full px-3 py-2 text-sm bg-[#FAFBFD] border border-[#D5D9E2] rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label htmlFor="login-password" className="block text-xs font-medium text-slate-700">
+                      Password
+                    </label>
+                    {emailMode === 'signin' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleResetClick()}
+                        className="text-xs font-medium text-[#1E3A5F] hover:underline disabled:opacity-50"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="login-password"
+                    type="password"
+                    autoComplete={emailMode === 'signup' ? 'new-password' : 'current-password'}
+                    value={password}
+                    disabled={isBusy}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (validationError) setValidationError(null);
+                    }}
+                    placeholder={emailMode === 'signup' ? 'At least 6 characters' : 'Enter your password'}
+                    className="w-full px-3 py-2 text-sm bg-[#FAFBFD] border border-[#D5D9E2] rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/20 focus:border-[#1E3A5F]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isBusy}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-900 bg-white border border-[#D5D9E2] rounded-lg hover:bg-[#FAFBFD] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F] focus-visible:ring-offset-2"
+                >
+                  <Mail className="w-4 h-4 text-[#1E3A5F]" aria-hidden="true" />
+                  <span>
+                    {loadingProvider === 'email'
+                      ? emailMode === 'signup'
+                        ? 'Creating account...'
+                        : 'Signing in...'
+                      : emailMode === 'signup'
+                        ? 'Create account with Email'
+                        : 'Sign in with Email'}
+                  </span>
+                </button>
+              </form>
+
+              {serverNotice && (
+                <p role="status" className="text-sm text-[#1E3A5F] bg-[#F0F4F8] border border-[#C7D5E5] rounded-lg px-3.5 py-2.5">
+                  {serverNotice}
+                </p>
+              )}
+
+              {displayedError && (
                 <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
-                  {serverError}
+                  {displayedError}
                 </p>
               )}
 
