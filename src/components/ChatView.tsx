@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, RefreshCw, Send } from 'lucide-react';
+import { pickRandomStarterPrompts } from '../shared/constants';
 import { displayTime } from '../shared/formatters';
 import { MarkdownMessage } from './MarkdownMessage';
 import type { ChatMessage, ProviderName } from '../types';
 
 interface ChatViewProps {
+  sessionId: string;
   messages: ChatMessage[];
   language: string;
   provider: ProviderName;
@@ -15,14 +17,8 @@ interface ChatViewProps {
   onRetryLast: () => Promise<void>;
 }
 
-const STARTER_PROMPTS = [
-  'Explain how SQLite stores data in a single file.',
-  'Draft a short friendly welcome note for a new teammate.',
-  'Summarize three practical habits for learning a new language.',
-  'Give me a quick 5-minute dinner idea using pantry staples.',
-];
-
 export function ChatView({
+  sessionId,
   messages,
   language,
   provider,
@@ -33,8 +29,18 @@ export function ChatView({
   onRetryLast,
 }: ChatViewProps) {
   const [draft, setDraft] = useState('');
+  const [starterPrompts, setStarterPrompts] = useState<string[]>(() =>
+    pickRandomStarterPrompts(4)
+  );
+  const initialSessionRef = useRef(sessionId);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (initialSessionRef.current === sessionId) return;
+    initialSessionRef.current = sessionId;
+    setStarterPrompts(pickRandomStarterPrompts(4));
+  }, [sessionId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -89,7 +95,7 @@ export function ChatView({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {STARTER_PROMPTS.map((prompt) => (
+                {starterPrompts.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"

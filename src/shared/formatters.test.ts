@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSystemPrompt, LANGUAGES, LANGUAGE_KEYS, PROVIDERS } from './constants';
+import {
+  buildSystemPrompt,
+  LANGUAGES,
+  LANGUAGE_KEYS,
+  pickRandomStarterPrompts,
+  PROVIDERS,
+  STARTER_PROMPT_POOL,
+} from './constants';
 import {
   computeHistoryStats,
   displayTime,
@@ -17,6 +24,11 @@ import {
   clampMessageContent,
   validateChatTitle,
   validateEmail,
+  validateDisplayName,
+  validateProfilePhotoUrl,
+  sanitizeProfilePhotoUrl,
+  getUserInitials,
+  getLinkedProviders,
 } from './formatters';
 import type { StoredMessageRow } from '../types';
 
@@ -160,3 +172,54 @@ test('Firestore ID and content helpers enforce schema boundaries', () => {
   assert.ok(truncatePreview('x'.repeat(250), 180).length <= 180);
   assert.equal(clampMessageContent('a'.repeat(70000)).length, 65536);
 });
+
+test('validateDisplayName normalizes spacing and enforces bounds', () => {
+  assert.deepEqual(validateDisplayName('  Ada   Lovelace '), {
+    valid: true,
+    normalized: 'Ada Lovelace',
+  });
+  assert.equal(validateDisplayName('   ').valid, false);
+  assert.equal(validateDisplayName('A'.repeat(121)).valid, false);
+});
+
+test('validateProfilePhotoUrl allows empty, https, and compact image data URLs while rejecting unsafe schemes', () => {
+  assert.deepEqual(validateProfilePhotoUrl('   '), { valid: true, normalized: '' });
+  assert.equal(validateProfilePhotoUrl('https://example.com/avatar.png').valid, true);
+  assert.equal(validateProfilePhotoUrl('data:image/jpeg;base64,abc123+/=').valid, true);
+  assert.equal(validateProfilePhotoUrl('http://example.com/avatar.png').valid, false);
+  assert.equal(validateProfilePhotoUrl('javascript:alert(1)').valid, false);
+  assert.equal(validateProfilePhotoUrl('data:image/svg+xml;base64,PHN2Zz4=').valid, false);
+  assert.equal(validateProfilePhotoUrl('data:image/jpeg;base64,' + 'A'.repeat(33000)).valid, false);
+  assert.equal(sanitizeProfilePhotoUrl('javascript:alert(1)'), '');
+});
+
+test('getUserInitials and getLinkedProviders compute consistent profile metadata', () => {
+  assert.equal(getUserInitials('Ada Lovelace', 'ada@example.com'), 'AL');
+  assert.equal(getUserInitials('Ada', 'ada@example.com'), 'AD');
+  assert.equal(getUserInitials('', 'ada@example.com'), 'A');
+  assert.deepEqual(
+    getLinkedProviders([{ providerId: 'google.com' }, { providerId: 'apple.com' }]),
+    { google: true, apple: true, password: false }
+  );
+  assert.deepEqual(getLinkedProviders([{ providerId: 'password' }]), {
+    google: false,
+    apple: false,
+    password: true,
+  });
+});
+
+test('pickRandomStarterPrompts selects 4 distinct items and responds to RNG variations', () => {
+  assert.ok(STARTER_PROMPT_POOL.length >= 20);
+  const first = pickRandomStarterPrompts(4, STARTER_PROMPT_POOL, () => 0.12);
+  const second = pickRandomStarterPrompts(4, STARTER_PROMPT_POOL, () => 0.87);
+  assert.equal(first.length, 4);
+  assert.equal(second.length, 4);
+  assert.equal(new Set(first).size, 4);
+  assert.equal(new Set(second).size, 4);
+  assert.notDeepEqual(first, second);
+  for (const item of first) {
+    assert.ok(STARTER_PROMPT_POOL.includes(item));
+  }
+});
+
+

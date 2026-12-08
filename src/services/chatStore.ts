@@ -19,14 +19,26 @@ import {
   clampMessageContent,
   makeMessageId,
   nowUtc,
+  sanitizeProfilePhotoUrl,
   toFirestoreSafeId,
   truncatePreview,
+  validateDisplayName,
+  validateProfilePhotoUrl,
 } from '../shared/formatters';
 import type { ChatMessage, MessageRole, SessionSummary, StoredMessageRow } from '../types';
 
-export async function ensureUserProfile(user: User): Promise<{ language: string }> {
+export interface UserProfileData {
+  language: string;
+  displayName: string;
+  photoUrl: string;
+}
+
+export async function ensureUserProfile(user: User): Promise<UserProfileData> {
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
+  const authDisplayName = (user.displayName || '').trim().slice(0, 120);
+  const authPhotoUrl = sanitizeProfilePhotoUrl(user.photoURL);
+
   try {
     const snap = await getDoc(ref);
     if (snap.exists()) {
@@ -34,7 +46,15 @@ export async function ensureUserProfile(user: User): Promise<{ language: string 
       const lang = typeof data.language === 'string' && data.language in LANGUAGES
         ? data.language
         : 'English';
-      return { language: lang };
+      const displayName =
+        typeof data.displayName === 'string' && data.displayName.trim()
+          ? data.displayName.trim().slice(0, 120)
+          : authDisplayName;
+      const photoUrl =
+        'photoUrl' in data && typeof data.photoUrl === 'string'
+          ? sanitizeProfilePhotoUrl(data.photoUrl)
+          : authPhotoUrl;
+      return { language: lang, displayName, photoUrl };
     }
     const email = (
       user.email ||
@@ -46,12 +66,17 @@ export async function ensureUserProfile(user: User): Promise<{ language: string 
     await setDoc(ref, {
       uid: user.uid,
       email,
-      displayName: (user.displayName || '').slice(0, 120),
+      displayName: authDisplayName,
+      photoUrl: authPhotoUrl,
       language: 'English',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return { language: 'English' };
+    return {
+      language: 'English',
+      displayName: authDisplayName,
+      photoUrl: authPhotoUrl,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -65,6 +90,35 @@ export async function updateUserLanguage(uid: string, language: string): Promise
       language: safeLanguage,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUserProfileSettings(
+  uid: string,
+  params: { displayName: string; photoUrl: string }
+): Promise<{ displayName: string; photoUrl: string }> {
+  const nameCheck = validateDisplayName(params.displayName);
+  if (!nameCheck.valid) {
+    throw new Error(nameCheck.error || 'Please enter a valid display name.');
+  }
+  const photoCheck = validateProfilePhotoUrl(params.photoUrl);
+  if (!photoCheck.valid) {
+    throw new Error(photoCheck.error || 'Please choose a valid profile picture.');
+  }
+
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      displayName: nameCheck.normalized,
+      photoUrl: photoCheck.normalized,
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      displayName: nameCheck.normalized,
+      photoUrl: photoCheck.normalized,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

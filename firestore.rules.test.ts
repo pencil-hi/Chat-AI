@@ -16,9 +16,23 @@ function isValidId(id: unknown): id is string {
   return typeof id === 'string' && id.length >= 1 && id.length <= 128 && VALID_ID_RE.test(id);
 }
 
-function hasExactKeys(data: Record<string, unknown>, required: string[]): boolean {
+function hasAllowedKeys(
+  data: Record<string, unknown>,
+  required: string[],
+  optional: string[] = []
+): boolean {
   const keys = Object.keys(data);
-  return required.every((k) => keys.includes(k)) && keys.every((k) => required.includes(k));
+  const allowed = new Set([...required, ...optional]);
+  return required.every((k) => keys.includes(k)) && keys.every((k) => allowed.has(k));
+}
+
+function isValidPhotoUrl(val: unknown): boolean {
+  if (typeof val !== 'string' || val.length > 32768) return false;
+  if (val.length === 0) return true;
+  if (val.startsWith('https://')) {
+    return val.length <= 2048 && /^https:\/\/[^\s]+$/.test(val);
+  }
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(val);
 }
 
 function isTrustedAuth(auth: AuthContext | null): auth is AuthContext {
@@ -33,7 +47,13 @@ function canCreateUserProfile(
   serverTimeMs: number
 ): boolean {
   if (!isTrustedAuth(auth) || auth.uid !== userId || !isValidId(userId)) return false;
-  if (!hasExactKeys(data, ['uid', 'email', 'displayName', 'language', 'createdAt', 'updatedAt'])) {
+  if (
+    !hasAllowedKeys(
+      data,
+      ['uid', 'email', 'displayName', 'language', 'createdAt', 'updatedAt'],
+      ['photoUrl']
+    )
+  ) {
     return false;
   }
   return (
@@ -45,12 +65,57 @@ function canCreateUserProfile(
     data.email.length <= 254 &&
     typeof data.displayName === 'string' &&
     data.displayName.length <= 120 &&
+    (!('photoUrl' in data) || isValidPhotoUrl(data.photoUrl)) &&
     typeof data.language === 'string' &&
     data.language.length >= 1 &&
     data.language.length <= 40 &&
     data.createdAt === serverTimeMs &&
     data.updatedAt === serverTimeMs
   );
+}
+
+function canUpdateUserProfile(
+  auth: AuthContext | null,
+  userId: string,
+  existingData: Record<string, unknown>,
+  incomingData: Record<string, unknown>,
+  serverTimeMs: number
+): boolean {
+  if (!isTrustedAuth(auth) || auth.uid !== userId || !isValidId(userId)) return false;
+  if (
+    !hasAllowedKeys(
+      incomingData,
+      ['uid', 'email', 'displayName', 'language', 'createdAt', 'updatedAt'],
+      ['photoUrl']
+    )
+  ) {
+    return false;
+  }
+  if (
+    incomingData.createdAt !== existingData.createdAt ||
+    incomingData.uid !== existingData.uid ||
+    incomingData.email !== existingData.email ||
+    incomingData.updatedAt !== serverTimeMs
+  ) {
+    return false;
+  }
+  if (
+    typeof incomingData.displayName !== 'string' ||
+    incomingData.displayName.length > 120 ||
+    ('photoUrl' in incomingData && !isValidPhotoUrl(incomingData.photoUrl)) ||
+    typeof incomingData.language !== 'string' ||
+    incomingData.language.length < 1 ||
+    incomingData.language.length > 40
+  ) {
+    return false;
+  }
+  const allKeys = new Set([...Object.keys(existingData), ...Object.keys(incomingData)]);
+  const changedKeys = Array.from(allKeys).filter((k) => existingData[k] !== incomingData[k]);
+  const isLangAction = changedKeys.every((k) => k === 'language' || k === 'updatedAt');
+  const isProfileAction = changedKeys.every(
+    (k) => k === 'displayName' || k === 'photoUrl' || k === 'updatedAt'
+  );
+  return isLangAction || isProfileAction;
 }
 
 function canCreateSession(
@@ -66,7 +131,7 @@ function canCreateSession(
   }
   if (!userExistsAfter) return false;
   if (
-    !hasExactKeys(data, [
+    !hasAllowedKeys(data, [
       'sessionId',
       'ownerUid',
       'title',
@@ -119,7 +184,7 @@ function canCreateMessage(
     return false;
   }
   if (
-    !hasExactKeys(data, [
+    !hasAllowedKeys(data, [
       'ownerUid',
       'sessionId',
       'aiUsed',
@@ -409,4 +474,69 @@ test('Dirty Dozen security payloads are rejected while valid owner payloads succ
     ),
     false
   );
+
+  // 10. User profile update allows valid displayName + photoUrl and legacy language updates, rejects unsafe photoUrl or email tampering
+  const legacyProfile = {
+    uid: alice.uid,
+    email: alice.email,
+    displayName: 'Alice',
+    language: 'English',
+    createdAt: now - 10000,
+    updatedAt: now - 10000,
+  };
+  assert.equal(
+    canUpdateUserProfile(
+      alice,
+      alice.uid,
+      legacyProfile,
+      { ...legacyProfile, language: 'Spanish', updatedAt: now },
+      now
+    ),
+    true
+  );
+  assert.equal(
+    canUpdateUserProfile(
+      alice,
+      alice.uid,
+      legacyProfile,
+      {
+        ...legacyProfile,
+        displayName: 'Alice B.',
+        photoUrl: 'data:image/jpeg;base64,abc123==',
+        updatedAt: now,
+      },
+      now
+    ),
+    true
+  );
+  assert.equal(
+    canUpdateUserProfile(
+      alice,
+      alice.uid,
+      legacyProfile,
+      {
+        ...legacyProfile,
+        displayName: 'Alice B.',
+        photoUrl: 'javascript:alert(1)',
+        updatedAt: now,
+      },
+      now
+    ),
+    false
+  );
+  assert.equal(
+    canUpdateUserProfile(
+      alice,
+      alice.uid,
+      legacyProfile,
+      {
+        ...legacyProfile,
+        email: 'other@example.com',
+        updatedAt: now,
+      },
+      now
+    ),
+    false
+  );
 });
+

@@ -185,3 +185,100 @@ export function generateHistoryCsv(records: HistoryRecord[]): string {
 
   return lines.join('\r\n');
 }
+
+export const MAX_DISPLAY_NAME_LENGTH = 120;
+export const MAX_PHOTO_URL_LENGTH = 32768;
+export const MAX_HTTPS_PHOTO_URL_LENGTH = 2048;
+export const SAFE_PHOTO_URL_RE =
+  /^(|https:\/\/[^\s]+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/;
+
+export function validateDisplayName(rawName: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const normalized = String(rawName || '').trim().replace(/\s+/g, ' ');
+  if (!normalized) {
+    return { valid: false, normalized: '', error: 'Please enter a display name.' };
+  }
+  if (normalized.length > MAX_DISPLAY_NAME_LENGTH) {
+    return {
+      valid: false,
+      normalized: normalized.slice(0, MAX_DISPLAY_NAME_LENGTH),
+      error: `Display name must be ${MAX_DISPLAY_NAME_LENGTH} characters or fewer.`,
+    };
+  }
+  return { valid: true, normalized };
+}
+
+export function validateProfilePhotoUrl(rawUrl: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const normalized = String(rawUrl || '').trim();
+  if (!normalized) {
+    return { valid: true, normalized: '' };
+  }
+  if (normalized.startsWith('https://') && normalized.length > MAX_HTTPS_PHOTO_URL_LENGTH) {
+    return {
+      valid: false,
+      normalized,
+      error: `Image URL must be ${MAX_HTTPS_PHOTO_URL_LENGTH} characters or fewer.`,
+    };
+  }
+  if (normalized.length > MAX_PHOTO_URL_LENGTH) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Profile image is too large. Please choose a smaller image.',
+    };
+  }
+  if (!SAFE_PHOTO_URL_RE.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Use an https:// image link or upload a PNG, JPEG, or WebP picture.',
+    };
+  }
+  return { valid: true, normalized };
+}
+
+export function sanitizeProfilePhotoUrl(rawUrl: string | null | undefined): string {
+  const check = validateProfilePhotoUrl(rawUrl || '');
+  return check.valid ? check.normalized : '';
+}
+
+export function getUserInitials(displayName: string | null | undefined, email: string): string {
+  const cleanedName = String(displayName || '').trim().replace(/\s+/g, ' ');
+  if (cleanedName) {
+    const parts = cleanedName.split(' ').filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+    }
+    return cleanedName.slice(0, 2).toUpperCase();
+  }
+  const cleanedEmail = String(email || '').trim();
+  if (cleanedEmail) {
+    return cleanedEmail[0].toUpperCase();
+  }
+  return 'U';
+}
+
+export interface LinkedProviderStatus {
+  google: boolean;
+  apple: boolean;
+  password: boolean;
+}
+
+export function getLinkedProviders(
+  providerData: ReadonlyArray<{ providerId?: string | null }> | null | undefined
+): LinkedProviderStatus {
+  const ids = new Set((providerData || []).map((p) => p.providerId).filter(Boolean));
+  return {
+    google: ids.has('google.com'),
+    apple: ids.has('apple.com'),
+    password: ids.has('password'),
+  };
+}
+

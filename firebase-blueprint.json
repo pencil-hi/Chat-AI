@@ -22,7 +22,13 @@
         "displayName": {
           "type": "string",
           "maxLength": 120,
-          "description": "Optional display name from Google profile."
+          "description": "Display name shown in the sidebar and account settings."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 32768,
+          "pattern": "^(|https://[^\\s]+|data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$",
+          "description": "Optional profile picture URL (https://) or compact resized image data URL."
         },
         "language": {
           "type": "string",

@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { Check, History, LogOut, MessageSquare, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, History, LogOut, MessageSquare, Pencil, Plus, Settings, Trash2, X } from 'lucide-react';
 import { LANGUAGES, LANGUAGE_KEYS, PROVIDERS } from '../shared/constants';
 import { displayTime, validateChatTitle } from '../shared/formatters';
 import type { ProviderName, SessionSummary, WorkspaceView } from '../types';
+import { UserAvatar } from './UserAvatar';
 
 interface SidebarProps {
   email: string;
+  displayName: string;
+  photoUrl: string;
+  onOpenProfileSettings: () => void;
   provider: ProviderName;
   onProviderChange: (provider: ProviderName) => void;
   language: string;
@@ -26,6 +30,9 @@ interface SidebarProps {
 
 export function Sidebar({
   email,
+  displayName,
+  photoUrl,
+  onOpenProfileSettings,
   provider,
   onProviderChange,
   language,
@@ -119,12 +126,26 @@ export function Sidebar({
       </div>
 
       <div className="p-4 space-y-5 overflow-y-auto flex-1">
-        <div className="space-y-1">
-          <p className="text-xs font-medium text-slate-500">Signed in as</p>
-          <p className="text-sm font-medium text-slate-900 truncate" title={email}>
-            {email}
-          </p>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            onOpenProfileSettings();
+            onCloseMobile();
+          }}
+          aria-label="Open account settings"
+          className="w-full flex items-center gap-3 p-2.5 bg-white border border-[#E2E5EC] hover:border-[#1E3A5F]/40 hover:bg-[#FAFBFD] rounded-xl text-left transition-colors shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+        >
+          <UserAvatar photoUrl={photoUrl} displayName={displayName} email={email} size="md" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-900 truncate">
+              {displayName || email}
+            </p>
+            <p className="text-xs text-slate-500 truncate" title={email}>
+              {displayName ? email : 'Profile & sign-in settings'}
+            </p>
+          </div>
+          <Settings className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+        </button>
 
         <nav aria-label="Workspace views" className="space-y-1">
           <p className="text-xs font-medium text-slate-500 mb-1.5">View</p>

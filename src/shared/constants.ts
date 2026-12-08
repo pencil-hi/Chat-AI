@@ -38,3 +38,52 @@ export function buildSystemPrompt(language: string): string {
   const safeLanguage = language in LANGUAGES ? language : 'English';
   return `${BASE_PROMPT}\n- IMPORTANT: Write ALL of your responses in ${safeLanguage}. Even if the user writes in another language, reply in ${safeLanguage}.`;
 }
+
+export const STARTER_PROMPT_POOL: readonly string[] = [
+  'Explain how SQLite stores data in a single file.',
+  'Draft a short friendly welcome note for a new teammate.',
+  'Summarize three practical habits for learning a new language.',
+  'Give me a quick 5-minute dinner idea using pantry staples.',
+  'Why does the sky turn orange and pink at sunset?',
+  'Compare relational databases and document databases in plain English.',
+  'Suggest a 3-day itinerary for a first trip to Kyoto.',
+  'Write a polite follow-up email after a job interview.',
+  'Explain how public-key encryption keeps websites secure.',
+  'Give me five low-equipment stretches for people who sit at a desk.',
+  'How do noise-canceling headphones cancel out background sound?',
+  'Help me outline a 5-minute presentation about renewable energy.',
+  'What is the difference between baking soda and baking powder?',
+  'Recommend three classic mystery novels and what makes each one great.',
+  'Explain how compound interest works with a concrete example.',
+  'Create a weekend checklist to declutter and organize a small workspace.',
+  'How do airplanes generate lift, and what actually keeps them in the air?',
+  'Write a clear bug report template for a software team.',
+  'Suggest three healthy high-protein breakfast ideas under 10 minutes.',
+  'Explain the difference between HTTP, HTTPS, and WebSockets.',
+  'Give me tips for staying focused during deep work without burning out.',
+  'What causes ocean tides, and why are there usually two high tides a day?',
+  'Help me brainstorm five thoughtful thank-you gift ideas for a mentor.',
+  'Explain Git branching and merging using a simple everyday analogy.',
+  'Suggest fun indoor trivia topics for a family game night.',
+  'How does caffeine keep you awake, and when does it wear off?',
+  'Draft a concise agenda for a 30-minute weekly project check-in.',
+  'What makes sourdough bread taste different from regular yeast bread?',
+  'Explain how GPS calculates your exact location from satellites.',
+  'Give me a beginner-friendly 4-week plan to start jogging safely.',
+  'Compare solar, wind, and battery storage in simple terms.',
+  'Help me write a warm birthday message for a close friend.',
+];
+
+export function pickRandomStarterPrompts(
+  count = 4,
+  pool: readonly string[] = STARTER_PROMPT_POOL,
+  rng: () => number = Math.random
+): string[] {
+  const copy = [...pool];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, Math.max(0, Math.min(count, copy.length)));
+}
+

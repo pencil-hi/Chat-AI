@@ -12,9 +12,9 @@
    - Chat messages and sessions cannot be physically deleted via client SDK (`allow delete: if false`), and messages cannot be mutated after creation (`allow update: if false`).
    - Deleting a chat off a user's account sets `isDeleted: true` and `deletedAtIso` on `ChatSession` (terminal state lock: once `isDeleted == true`, no client updates or new messages can target that session, while all records stay preserved in Firestore).
 5. **Action-Restricted Updates & Strict Key Allowlists**:
-   - User profile updates only permit `['language', 'displayName', 'updatedAt']`.
+   - User profile updates only permit language changes (`['language', 'updatedAt']`) or profile settings changes (`['displayName', 'photoUrl', 'updatedAt']`).
    - Chat session updates only permit rename (`['title', 'preview', 'updatedAt']`), message activity (`['preview', 'messageCount', 'lastMessageAtIso', 'updatedAt']`), or soft-delete (`['isDeleted', 'deletedAtIso', 'updatedAt']`).
-6. **Hardened IDs & Size Bounds**: Every document ID (`userId`, `sessionId`, `messageId`) must match `^[a-zA-Z0-9_\-]+$` with length `1..128`, and every string has explicit `.size()` limits.
+6. **Hardened IDs & Size Bounds**: Every document ID (`userId`, `sessionId`, `messageId`) must match `^[a-zA-Z0-9_\-]+$` with length `1..128`, every string has explicit `.size()` limits, and `photoUrl` only permits empty string, `https://` (`<= 2048` chars), or `data:image/(png|jpeg|webp);base64,...` (`<= 32768` chars).
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unauthenticated Read**: `GET /users/u1` with `auth == null` -> `PERMISSION_DENIED`.

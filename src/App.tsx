@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  linkWithCredential,
+  linkWithPopup,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  unlink,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { Check, Menu, Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -17,7 +22,13 @@ import {
   type AuthProviderKind,
   type EmailAuthMode,
 } from './components/LoginScreen';
+import {
+  ProfileSettingsModal,
+  type AuthProviderId,
+  type LinkableOAuthProvider,
+} from './components/ProfileSettingsModal';
 import { Sidebar } from './components/Sidebar';
+import { UserAvatar } from './components/UserAvatar';
 import { appleProvider, auth, googleProvider } from './firebase';
 import {
   ensureUserProfile,
@@ -29,9 +40,16 @@ import {
   saveSessionMessage,
   softDeleteUserSession,
   updateUserLanguage,
+  updateUserProfileSettings,
 } from './services/chatStore';
 import { LANGUAGES } from './shared/constants';
-import { makeSessionId, nowUtc, validateChatTitle } from './shared/formatters';
+import {
+  getLinkedProviders,
+  makeSessionId,
+  nowUtc,
+  validateChatTitle,
+  type LinkedProviderStatus,
+} from './shared/formatters';
 import type {
   ChatMessage,
   ProviderName,
@@ -56,6 +74,14 @@ export default function App() {
   const [historyRows, setHistoryRows] = useState<StoredMessageRow[]>([]);
 
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [linkedProviders, setLinkedProviders] = useState<LinkedProviderStatus>({
+    google: false,
+    apple: false,
+    password: false,
+  });
+  const [isProfileSettingsOpen, setIsProfileSettingsOpen] = useState(false);
   const [loadingProvider, setLoadingProvider] = useState<AuthProviderKind | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
@@ -86,6 +112,10 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setFirebaseUser(null);
+        setDisplayName('');
+        setPhotoUrl('');
+        setLinkedProviders({ google: false, apple: false, password: false });
+        setIsProfileSettingsOpen(false);
         setSessions([]);
         setMessages([]);
         setHistoryRows([]);
@@ -120,6 +150,7 @@ export default function App() {
       }
 
       setFirebaseUser(user);
+      setLinkedProviders(getLinkedProviders(user.providerData));
       setIsLoadingWorkspace(true);
       setLoginError(null);
       setLoginNotice(null);
@@ -135,6 +166,8 @@ export default function App() {
           }
         }
         setLanguage(profile.language);
+        setDisplayName(profile.displayName);
+        setPhotoUrl(profile.photoUrl);
         setSessions(currentSessions);
         setActiveSessionId(makeSessionId());
         setMessages([]);
@@ -509,9 +542,137 @@ export default function App() {
     }
   };
 
+  const handleSaveProfileSettings = async (next: { displayName: string; photoUrl: string }) => {
+    const currentUser = auth.currentUser || firebaseUser;
+    if (!currentUser) {
+      throw new Error('You must be signed in to update your profile.');
+    }
+    const saved = await updateUserProfileSettings(currentUser.uid, next);
+    const shouldUpdateAuthPhoto =
+      saved.photoUrl === '' ||
+      (saved.photoUrl.startsWith('https://') && saved.photoUrl.length <= 2000);
+    await updateProfile(currentUser, {
+      displayName: saved.displayName,
+      ...(shouldUpdateAuthPhoto ? { photoURL: saved.photoUrl } : {}),
+    }).catch(() => {});
+    setDisplayName(saved.displayName);
+    setPhotoUrl(saved.photoUrl);
+  };
+
+  const handleLinkOAuthProvider = async (kind: LinkableOAuthProvider) => {
+    const currentUser = auth.currentUser || firebaseUser;
+    if (!currentUser) {
+      throw new Error('Please sign in first.');
+    }
+    const selectedProvider = kind === 'apple' ? appleProvider : googleProvider;
+    const label = kind === 'apple' ? 'Apple' : 'Google';
+    try {
+      const result = await linkWithPopup(currentUser, selectedProvider);
+      await result.user.reload().catch(() => {});
+      const refreshed = auth.currentUser || result.user;
+      setFirebaseUser(refreshed);
+      setLinkedProviders(getLinkedProviders(refreshed.providerData));
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        throw new Error(`${label} sign-in window was closed before linking finished.`);
+      }
+      if (code === 'auth/popup-blocked') {
+        throw new Error('Pop-up was blocked by your browser. Allow pop-ups and try again.');
+      }
+      if (code === 'auth/credential-already-in-use') {
+        throw new Error(
+          `That ${label} account is already linked to another MyChat account.`
+        );
+      }
+      if (code === 'auth/provider-already-linked') {
+        setLinkedProviders(getLinkedProviders(currentUser.providerData));
+        throw new Error(`${label} is already linked to your account.`);
+      }
+      if (code === 'auth/requires-recent-login') {
+        throw new Error('For your security, please sign out and sign back in before linking a new sign-in method.');
+      }
+      if (code === 'auth/operation-not-allowed') {
+        throw new Error(
+          `${label} sign-in is not enabled in Firebase Authentication yet. Enable it under Authentication > Sign-in method in the Firebase console.`
+        );
+      }
+      throw new Error(`Could not link ${label}. Please try again.`);
+    }
+  };
+
+  const handleLinkEmailPassword = async (emailInput: string, passwordInput: string) => {
+    const currentUser = auth.currentUser || firebaseUser;
+    if (!currentUser) {
+      throw new Error('Please sign in first.');
+    }
+    try {
+      const credential = EmailAuthProvider.credential(emailInput, passwordInput);
+      const result = await linkWithCredential(currentUser, credential);
+      if (!result.user.emailVerified) {
+        await sendEmailVerification(result.user).catch(() => {});
+      }
+      await result.user.reload().catch(() => {});
+      const refreshed = auth.currentUser || result.user;
+      setFirebaseUser(refreshed);
+      setLinkedProviders(getLinkedProviders(refreshed.providerData));
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') {
+        throw new Error('That email address is already linked to another account.');
+      }
+      if (code === 'auth/provider-already-linked') {
+        setLinkedProviders(getLinkedProviders(currentUser.providerData));
+        throw new Error('Email & Password sign-in is already linked to your account.');
+      }
+      if (code === 'auth/requires-recent-login') {
+        throw new Error('For your security, please sign out and sign back in before linking email sign-in.');
+      }
+      if (code === 'auth/weak-password') {
+        throw new Error('Password must be at least 6 characters.');
+      }
+      if (code === 'auth/invalid-email') {
+        throw new Error('Please enter a valid email address.');
+      }
+      if (code === 'auth/operation-not-allowed') {
+        throw new Error(
+          'Email/Password sign-in is not enabled in Firebase Authentication yet. Enable it under Authentication > Sign-in method in the Firebase console.'
+        );
+      }
+      throw new Error('Could not link Email & Password sign-in. Please try again.');
+    }
+  };
+
+  const handleUnlinkProvider = async (providerId: AuthProviderId) => {
+    const currentUser = auth.currentUser || firebaseUser;
+    if (!currentUser) {
+      throw new Error('Please sign in first.');
+    }
+    if (currentUser.providerData.length <= 1) {
+      throw new Error('Keep at least one sign-in method linked so you can access your account.');
+    }
+    try {
+      const updatedUser = await unlink(currentUser, providerId);
+      await updatedUser.reload().catch(() => {});
+      const refreshed = auth.currentUser || updatedUser;
+      setFirebaseUser(refreshed);
+      setLinkedProviders(getLinkedProviders(refreshed.providerData));
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/requires-recent-login') {
+        throw new Error('Please sign out and sign back in before unlinking a sign-in method.');
+      }
+      throw new Error('Could not unlink that sign-in method right now.');
+    }
+  };
+
   const handleLogout = async () => {
     await signOut(auth).catch(() => {});
     setFirebaseUser(null);
+    setDisplayName('');
+    setPhotoUrl('');
+    setLinkedProviders({ google: false, apple: false, password: false });
+    setIsProfileSettingsOpen(false);
     setMessages([]);
     setSessions([]);
     setHistoryRows([]);
@@ -580,6 +741,9 @@ export default function App() {
     <div className="min-h-screen bg-[#F5F6F8] text-slate-900 flex">
       <Sidebar
         email={userEmail}
+        displayName={displayName}
+        photoUrl={photoUrl}
+        onOpenProfileSettings={() => setIsProfileSettingsOpen(true)}
         provider={provider}
         onProviderChange={setProvider}
         language={language}
@@ -726,18 +890,30 @@ export default function App() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white border border-[#D5D9E2] rounded-lg hover:bg-[#FAFBFD] transition-colors whitespace-nowrap shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
-          >
-            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>New chat</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsProfileSettingsOpen(true)}
+              aria-label="Open account settings"
+              className="lg:hidden rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            >
+              <UserAvatar photoUrl={photoUrl} displayName={displayName} email={userEmail} size="sm" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNewChat}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white border border-[#D5D9E2] rounded-lg hover:bg-[#FAFBFD] transition-colors whitespace-nowrap shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>New chat</span>
+            </button>
+          </div>
         </header>
 
         {view === 'chat' ? (
           <ChatView
+            sessionId={activeSessionId}
             messages={messages}
             language={language}
             provider={provider}
@@ -756,6 +932,19 @@ export default function App() {
           />
         )}
       </div>
+
+      <ProfileSettingsModal
+        open={isProfileSettingsOpen}
+        email={userEmail}
+        displayName={displayName}
+        photoUrl={photoUrl}
+        linkedProviders={linkedProviders}
+        onClose={() => setIsProfileSettingsOpen(false)}
+        onSaveProfile={handleSaveProfileSettings}
+        onLinkOAuth={handleLinkOAuthProvider}
+        onLinkEmailPassword={handleLinkEmailPassword}
+        onUnlinkProvider={handleUnlinkProvider}
+      />
     </div>
   );
 }
