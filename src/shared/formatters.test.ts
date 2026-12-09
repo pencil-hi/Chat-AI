@@ -29,6 +29,8 @@ import {
   sanitizeProfilePhotoUrl,
   getUserInitials,
   getLinkedProviders,
+  sortSessionsNewestFirst,
+  sortHistoryItemsNewestFirst,
 } from './formatters';
 import type { StoredMessageRow } from '../types';
 
@@ -221,5 +223,27 @@ test('pickRandomStarterPrompts selects 4 distinct items and responds to RNG vari
     assert.ok(STARTER_PROMPT_POOL.includes(item));
   }
 });
+
+test('sortSessionsNewestFirst and sortHistoryItemsNewestFirst sort newest records first', () => {
+  const sortedSessions = sortSessionsNewestFirst([
+    { id: 'older', last_message_at: '2026-12-08T10:00:00.000Z' },
+    { id: 'newer', last_message_at: '2026-12-08T12:00:00.000Z' },
+  ]);
+  assert.deepEqual(
+    sortedSessions.map((s) => s.id),
+    ['newer', 'older']
+  );
+
+  const sortedHistory = sortHistoryItemsNewestFirst([
+    { id: 'm1', seq: 10, created_at: '2026-12-08T10:00:00.000Z' },
+    { id: 'm3', seq: 30, created_at: '2026-12-08T10:02:00.000Z' },
+    { id: 'm2', seq: 20, created_at: '2026-12-08T10:01:00.000Z' },
+  ]);
+  assert.deepEqual(
+    sortedHistory.map((m) => m.id),
+    ['m3', 'm2', 'm1']
+  );
+});
+
 
 

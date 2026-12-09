@@ -929,6 +929,7 @@ export default function App() {
             isLoading={isLoadingHistory}
             error={historyError}
             onStartChat={() => setView('chat')}
+            onRetry={() => void fetchAllHistory(firebaseUser)}
           />
         )}
       </div>

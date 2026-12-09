@@ -282,3 +282,19 @@ export function getLinkedProviders(
   };
 }
 
+export function sortSessionsNewestFirst<T extends { last_message_at: string }>(sessions: T[]): T[] {
+  return [...sessions].sort((a, b) => b.last_message_at.localeCompare(a.last_message_at));
+}
+
+export function sortHistoryItemsNewestFirst<T extends { seq?: number; created_at: string }>(
+  items: T[]
+): T[] {
+  return [...items].sort((a, b) => {
+    const seqA = typeof a.seq === 'number' && Number.isFinite(a.seq) ? a.seq : 0;
+    const seqB = typeof b.seq === 'number' && Number.isFinite(b.seq) ? b.seq : 0;
+    if (seqB !== seqA) return seqB - seqA;
+    return b.created_at.localeCompare(a.created_at);
+  });
+}
+
+

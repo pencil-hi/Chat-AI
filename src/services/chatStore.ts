@@ -5,7 +5,6 @@ import {
   getDoc,
   getDocs,
   limit,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -20,6 +19,8 @@ import {
   makeMessageId,
   nowUtc,
   sanitizeProfilePhotoUrl,
+  sortHistoryItemsNewestFirst,
+  sortSessionsNewestFirst,
   toFirestoreSafeId,
   truncatePreview,
   validateDisplayName,
@@ -129,13 +130,12 @@ export async function loadUserSessions(uid: string, maxItems = 25): Promise<Sess
   try {
     const q = query(
       collection(db, 'users', uid, 'sessions'),
-      orderBy('lastMessageAtIso', 'desc'),
+      where('ownerUid', '==', uid),
       limit(100)
     );
     const snap = await getDocs(q);
-    return snap.docs
+    const active = snap.docs
       .filter((d) => d.data().isDeleted !== true)
-      .slice(0, maxItems)
       .map((d) => {
         const data = d.data();
         const customTitle = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : null;
@@ -149,6 +149,7 @@ export async function loadUserSessions(uid: string, maxItems = 25): Promise<Sess
           preview,
         };
       });
+    return sortSessionsNewestFirst(active).slice(0, maxItems);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -157,13 +158,28 @@ export async function loadUserSessions(uid: string, maxItems = 25): Promise<Sess
 export async function loadSessionMessages(uid: string, sessionId: string): Promise<ChatMessage[]> {
   const path = `users/${uid}/messages`;
   try {
-    const q = query(
-      collection(db, 'users', uid, 'messages'),
-      where('sessionId', '==', sessionId),
-      limit(200)
-    );
-    const snap = await getDocs(q);
-    const list: ChatMessage[] = snap.docs.map((d) => {
+    let docs;
+    try {
+      const q = query(
+        collection(db, 'users', uid, 'messages'),
+        where('ownerUid', '==', uid),
+        where('sessionId', '==', sessionId),
+        limit(200)
+      );
+      const snap = await getDocs(q);
+      docs = snap.docs;
+    } catch (innerErr) {
+      const code = (innerErr as { code?: string })?.code || '';
+      if (code !== 'failed-precondition') {
+        throw innerErr;
+      }
+      const fallbackSnap = await getDocs(
+        query(collection(db, 'users', uid, 'messages'), where('ownerUid', '==', uid), limit(500))
+      );
+      docs = fallbackSnap.docs.filter((d) => d.data().sessionId === sessionId);
+    }
+
+    const list: ChatMessage[] = docs.map((d) => {
       const data = d.data();
       return {
         id: d.id,
@@ -192,8 +208,12 @@ export async function loadAllUserHistory(uid: string, email: string): Promise<St
   const messagesPath = `users/${uid}/messages`;
   try {
     const [sessionSnap, msgSnap] = await Promise.all([
-      getDocs(query(collection(db, 'users', uid, 'sessions'), orderBy('lastMessageAtIso', 'desc'), limit(100))),
-      getDocs(query(collection(db, 'users', uid, 'messages'), orderBy('seq', 'desc'), limit(250))),
+      getDocs(
+        query(collection(db, 'users', uid, 'sessions'), where('ownerUid', '==', uid), limit(250))
+      ),
+      getDocs(
+        query(collection(db, 'users', uid, 'messages'), where('ownerUid', '==', uid), limit(500))
+      ),
     ]);
 
     const titleBySession = new Map<string, string | null>();
@@ -209,7 +229,7 @@ export async function loadAllUserHistory(uid: string, email: string): Promise<St
       titleBySession.set(sid, title);
     }
 
-    return msgSnap.docs
+    const rowsWithSeq = msgSnap.docs
       .filter((mDoc) => !deletedSessionIds.has(String(mDoc.data().sessionId || '')))
       .map((mDoc) => {
         const data = mDoc.data();
@@ -224,8 +244,11 @@ export async function loadAllUserHistory(uid: string, email: string): Promise<St
           content: String(data.content || ''),
           created_at: String(data.createdAtIso || ''),
           session_title: titleBySession.get(sid) ?? null,
+          seq: Number(data.seq || 0),
         };
       });
+
+    return sortHistoryItemsNewestFirst(rowsWithSeq).map(({ seq: _seq, ...row }) => row);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, `${sessionsPath} & ${messagesPath}`);
   }

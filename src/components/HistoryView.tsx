@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, MessageSquare, Search } from 'lucide-react';
+import { Download, MessageSquare, RefreshCw, Search } from 'lucide-react';
 import { LANGUAGE_KEYS } from '../shared/constants';
 import {
   computeHistoryStats,
@@ -16,9 +16,10 @@ interface HistoryViewProps {
   isLoading: boolean;
   error: string | null;
   onStartChat: () => void;
+  onRetry?: () => void;
 }
 
-export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryViewProps) {
+export function HistoryView({ rows, isLoading, error, onStartChat, onRetry }: HistoryViewProps) {
   const [langFilter, setLangFilter] = useState('All');
   const [dayFilter, setDayFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -75,8 +76,21 @@ export function HistoryView({ rows, isLoading, error, onStartChat }: HistoryView
   if (error) {
     return (
       <div className="p-6 sm:p-8 max-w-6xl mx-auto w-full">
-        <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800">
-          {error}
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800"
+        >
+          <span>{error}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-900 bg-white border border-red-300 rounded-lg hover:bg-red-100 whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          )}
         </div>
       </div>
     );
